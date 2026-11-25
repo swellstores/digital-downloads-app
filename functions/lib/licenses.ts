@@ -16,6 +16,31 @@ export function keysPath(req: Pick<SwellRequest, "appId">): string {
 }
 
 /**
+ * The form a key is looked up by: no spaces and upper case, so a buyer who
+ * retypes a key in lower case or with stray spaces still matches it.
+ */
+export function normalizeKey(key: string): string {
+  return key.replace(/\s+/g, "").toUpperCase();
+}
+
+/**
+ * The key a buyer's software sent. Keys are found by `key_lookup`; keys saved
+ * before it existed are found by their exact text.
+ */
+export async function findKey(req: SwellRequest, key: string): Promise<LicenseKey | null> {
+  const lookup = normalizeKey(key);
+  const [byLookup] = await listKeys(req, { key_lookup: lookup }, 1);
+
+  if (byLookup) {
+    return byLookup;
+  }
+
+  const [exact] = await listKeys(req, { key: key.trim() }, 1);
+
+  return exact ?? null;
+}
+
+/**
  * Each X in the pattern becomes a random character. Patterns with fewer than
  * 16 Xs fall back to the default so keys can't be guessed.
  */
@@ -72,6 +97,20 @@ export async function countAvailable(
   return page?.count ?? 0;
 }
 
+/** Activations one unit of a variant allows: its tier's limit, else the product's. Null is unlimited. */
+export function activationLimitFor(config: DigitalConfig, variantId?: string | null): number | null {
+  const tier = variantId ? config.license_tiers?.find((candidate) => candidate.variant_id === variantId) : undefined;
+
+  return (tier ? tier.activation_limit : config.license_activation_limit) ?? null;
+}
+
+/** A key's whole limit: one unit's limit times the seats it covers. */
+export function keyActivationLimit(config: DigitalConfig, variantId: string | null | undefined, seats = 1): number | null {
+  const limit = activationLimitFor(config, variantId);
+
+  return limit ? limit * Math.max(seats, 1) : null;
+}
+
 export interface IssueResult {
   issued: number;
   missing: number;
@@ -88,10 +127,17 @@ export async function issueKeys(
   quantity: number,
   subscription?: Subscription | null,
   newGrant = false,
+  graceDays = 0,
+  tier: string | null = null,
 ): Promise<IssueResult> {
+  // One key for the whole quantity, or one per unit
+  const seatsFromQuantity = Boolean(config.license_seats_from_quantity) && config.license_source !== "pool";
+  const seats = seatsFromQuantity ? Math.max(quantity, 1) : 1;
+  const keyCount = seatsFromQuantity ? 1 : quantity;
+
   // A grant created moments ago can't have keys yet
-  const existing = newGrant ? [] : await listKeys(req, { grant_id: grant.id }, quantity);
-  const needed = Math.max(quantity - existing.length, 0);
+  const existing = newGrant ? [] : await listKeys(req, { grant_id: grant.id }, keyCount);
+  const needed = Math.max(keyCount - existing.length, 0);
   const now = new Date();
 
   const assignment = {
@@ -101,11 +147,15 @@ export async function issueKeys(
     grant_id: grant.id,
     account_id: grant.account_id ?? null,
     subscription_id: subscription?.id ?? null,
-    activation_limit: config.license_activation_limit ?? null,
+    activation_limit: keyActivationLimit(config, grant.variant_id, seats),
+    seats,
+    tier,
     date_assigned: now.toISOString(),
-    // Subscription keys stay valid through the paid period and are extended on renewal
-    date_expires:
-      subscription?.date_period_end ?? addDays(now, config.license_valid_days),
+    // Subscription keys stay valid through the paid period, plus a grace period
+    // while the renewal payment settles, and are extended on renewal
+    date_expires: subscription?.date_period_end
+      ? subscriptionKeyExpiry(subscription.date_period_end, graceDays)
+      : addDays(now, config.license_valid_days),
   };
 
   // Several keys at once keeps large quantities inside the function timeout.
@@ -118,7 +168,11 @@ export async function issueKeys(
         return false;
       }
 
-      await req.swell.put(`${keysPath(req)}/${key.id}`, assignment);
+      // A key imported for any variant takes the variant it was sold as
+      await req.swell.put(`${keysPath(req)}/${key.id}`, {
+        ...assignment,
+        ...(grant.variant_id && !key.variant_id ? { variant_id: grant.variant_id } : {}),
+      });
       return true;
     }
 
@@ -179,9 +233,12 @@ async function createGeneratedKey(
 ): Promise<LicenseKey> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      const key = generateKey(pattern);
+
       return (await req.swell.post(keysPath(req), {
         ...values,
-        key: generateKey(pattern),
+        key,
+        key_lookup: normalizeKey(key),
       })) as LicenseKey;
     } catch (err) {
       if (!isUniqueViolation(err, "key")) {
@@ -193,7 +250,12 @@ async function createGeneratedKey(
   throw new Error("Could not generate a unique license key");
 }
 
-/** Moves the keys of the given grants from one status to another. */
+/**
+ * Moves the keys of the given grants from one status to another, for an
+ * order-level change. Keys revoked this way are marked `reason: "order"`, and
+ * restoring the order brings back only those: a key revoked on its own (a
+ * leaked key, say) stays revoked.
+ */
 export async function setKeysStatus(
   req: SwellRequest,
   grantIds: string[],
@@ -204,19 +266,34 @@ export async function setKeysStatus(
     return;
   }
 
-  const keys = await listKeys(req, { grant_id: { $in: grantIds }, status: from }, 1000);
+  const keys = (await listKeys(req, { grant_id: { $in: grantIds }, status: from }, 1000)).filter(
+    // Keys revoked before reasons were kept count as revoked with their order
+    (key) => to !== "assigned" || !key.reason || key.reason === "order",
+  );
 
   await Promise.all(
-    keys.map((key) => req.swell.put(`${keysPath(req)}/${key.id}`, { status: to })),
+    keys.map((key) =>
+      req.swell.put(`${keysPath(req)}/${key.id}`, {
+        status: to,
+        reason: to === "revoked" ? "order" : null,
+      }),
+    ),
   );
+}
+
+/** When a subscription key stops validating: the period's end plus the grace days. */
+export function subscriptionKeyExpiry(periodEnd: string, graceDays = 0): string {
+  return new Date(new Date(periodEnd).getTime() + graceDays * 86_400_000).toISOString();
 }
 
 export async function extendSubscriptionKeys(
   req: SwellRequest,
   subscriptionId: string,
-  dateExpires: string,
+  periodEnd: string,
+  graceDays = 0,
 ): Promise<void> {
   const keys = await listKeys(req, { subscription_id: subscriptionId, status: "assigned" });
+  const dateExpires = subscriptionKeyExpiry(periodEnd, graceDays);
 
   await Promise.all(
     keys.map((key) =>
@@ -237,11 +314,13 @@ export interface PoolUse {
 export async function warnIfLow(
   req: SwellRequest,
   productId: string,
+  variantId: string | null,
   use: PoolUse,
   threshold: number | null | undefined,
   orderNumber?: string,
 ): Promise<void> {
-  const available = await countAvailable(req, productId);
+  // What's left for the variant sold: its own keys plus keys for any variant
+  const available = await countAvailable(req, productId, variantId);
   const level = threshold ?? 0;
   const crossed = available <= level && available + use.claimed > level;
 

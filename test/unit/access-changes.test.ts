@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import orderActions from "../../functions/order-actions";
 import revokeAccess from "../../functions/revoke-access";
 import subscriptionAccess from "../../functions/subscription-access";
+import subscriptionEnded from "../../functions/subscription-ended";
+import lineAccess from "../../functions/line-access";
 import { APP_ID, createFakeSwell, objectId } from "../helpers/fake-swell";
 import { PATHS, request, seedGrantedOrder, seedProduct } from "../helpers/fixtures";
 
@@ -65,7 +67,23 @@ describe("subscription-access", () => {
 
     await subscriptionAccess(request(fake, { data: { id: subscriptionId, $event: { type: "subscription.resumed" } } }));
     expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ status: "active", reason: null });
-    expect(fake.find(PATHS.keys, key.id)!.date_expires).toBe("2026-12-01T00:00:00.000Z");
+    // The new period plus the default 7-day grace while the renewal settles
+    expect(fake.find(PATHS.keys, key.id)!.date_expires).toBe("2026-12-08T00:00:00.000Z");
+  });
+
+  it("keeps access until a subscription canceled at its period's end runs out", async () => {
+    const subscriptionId = objectId();
+    const { fake, grant } = setup({ subscription_id: subscriptionId });
+
+    await subscriptionAccess(
+      request(fake, { data: { id: subscriptionId, canceled: true, cancel_at_end: true, active: true, $event: { type: "subscription.canceled" } } }),
+    );
+    expect(fake.find(PATHS.grants, grant.id)!.status).toBe("active");
+
+    await subscriptionEnded(
+      request(fake, { data: { id: subscriptionId, canceled: true, active: false, $event: { type: "subscription.updated", data: { active: false } } } }),
+    );
+    expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ status: "suspended", reason: "subscription_canceled" });
   });
 
   it("doesn't restore access an admin revoked", async () => {
@@ -80,6 +98,18 @@ describe("subscription-access", () => {
 });
 
 describe("order actions", () => {
+  it("revokes only the line that was returned", async () => {
+    const { fake, order, grant, key } = setup();
+    const other = fake.seed(PATHS.grants, { order_id: order.id, item_id: objectId(), product_id: objectId(), status: "active" });
+    fake.find("/orders", order.id)!.items[0].quantity_returned = 1;
+
+    await lineAccess(request(fake, { data: { id: order.id, $event: { type: "order.updated", data: { items: [] } } } }));
+
+    expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ status: "revoked", reason: "returned" });
+    expect(fake.find(PATHS.keys, key.id)!.status).toBe("revoked");
+    expect(fake.find(PATHS.grants, other.id)!.status).toBe("active");
+  });
+
   it("revokes and restores access together with license keys", async () => {
     const { fake, order, grant, key } = setup();
 
@@ -92,6 +122,24 @@ describe("order actions", () => {
     expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ status: "active", reason: null });
     expect(fake.find(PATHS.keys, key.id)!.status).toBe("assigned");
     expect(fake.find("/orders", order.id)!.$app[APP_ID].access_status).toBe("granted");
+  });
+
+  it("keeps a key revoked on its own revoked when the order is restored", async () => {
+    const { fake, order, grant, product } = setup();
+    const leaked = fake.seed(PATHS.keys, {
+      key: "KEY-2",
+      product_id: product.id,
+      source: "generated",
+      status: "revoked",
+      reason: "leaked",
+      grant_id: grant.id,
+      order_id: order.id,
+    });
+
+    await action(fake, "revoke_access", order.id);
+    await action(fake, "restore_access", order.id);
+
+    expect(fake.find(PATHS.keys, leaked.id)).toMatchObject({ status: "revoked", reason: "leaked" });
   });
 
   it("resets download counts", async () => {

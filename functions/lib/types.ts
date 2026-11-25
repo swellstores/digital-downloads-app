@@ -23,6 +23,8 @@ export interface DigitalConfig {
   license_pattern?: string | null;
   license_activation_limit?: number | null;
   license_valid_days?: number | null;
+  license_tiers?: Array<{ variant_id: string; activation_limit?: number | null }> | null;
+  license_seats_from_quantity?: boolean;
 }
 
 export interface Product {
@@ -32,6 +34,16 @@ export interface Product {
   $app?: Record<string, any>;
 }
 
+export interface BundleItem {
+  id: string;
+  product_id: string;
+  variant_id?: string | null;
+  quantity?: number;
+  quantity_total?: number;
+  product_name?: string;
+  variant?: { name?: string } | null;
+}
+
 export interface OrderItem {
   id: string;
   product_id: string;
@@ -39,6 +51,11 @@ export interface OrderItem {
   quantity: number;
   product_name?: string;
   variant?: { name?: string } | null;
+  bundle_items?: BundleItem[] | null;
+  /** For a product delivered inside a bundle: the bundle's own line */
+  bundle_line_id?: string;
+  quantity_canceled?: number;
+  quantity_returned?: number;
 }
 
 export interface Order {
@@ -97,6 +114,10 @@ export interface Activation {
 export interface LicenseKey {
   id: string;
   key: string;
+  /** The key without spaces, in upper case: what lookups match */
+  key_lookup?: string | null;
+  /** Why the key was revoked: "order" when its whole order was, else on its own */
+  reason?: string | null;
   product_id: string;
   variant_id?: string | null;
   source: "generated" | "pool";
@@ -108,6 +129,12 @@ export interface LicenseKey {
   account_id?: string | null;
   subscription_id?: string | null;
   activation_limit?: number | null;
+  /** How many activations the key holds, kept beside them so a conditional write can check the limit */
+  activation_count?: number | null;
+  /** Units this key covers; its limit is the variant's limit times this */
+  seats?: number | null;
+  /** The variant name it was sold as */
+  tier?: string | null;
   activations?: Activation[] | null;
   date_assigned?: string | null;
   date_expires?: string | null;

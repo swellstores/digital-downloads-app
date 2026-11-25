@@ -9,6 +9,14 @@
       "min": 0,
       "default": 10,
       "description": "When a product has this many unsold imported keys left, store admins get an email to import more. Checkout stops selling a product when its imported keys run out. Doesn't apply to generated keys."
+    },
+    {
+      "id": "grace_days",
+      "label": "Grace period for subscription keys (days)",
+      "type": "integer",
+      "min": 0,
+      "default": 7,
+      "description": "Days a subscription's license keys keep working after the paid period ends, while the renewal payment goes through."
     }
   ]
 }

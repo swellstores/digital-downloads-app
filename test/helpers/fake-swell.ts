@@ -37,6 +37,20 @@ function getPath(object: any, path: string): any {
   return path.split(".").reduce((value, key) => value?.[key], object);
 }
 
+/** A path's values, through arrays on the way (MongoDB style). */
+function pathValues(object: any, path: string): any[] {
+  let values = [object];
+
+  for (const key of path.split(".")) {
+    values = values.flatMap((value) => {
+      const next = Array.isArray(value) ? value.map((item) => item?.[key]) : [value?.[key]];
+      return next.flatMap((item) => (Array.isArray(item) ? item : [item]));
+    });
+  }
+
+  return values;
+}
+
 function setPath(object: any, path: string, value: unknown) {
   const keys = path.split(".");
   let pointer = object;
@@ -72,6 +86,7 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
     }
 
     const value = getPath(record, key);
+    const values = pathValues(record, key);
 
     if (condition === null) {
       return value === null || value === undefined;
@@ -84,8 +99,13 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
             return argument.includes(value);
           case "$gt":
             return value > argument;
+          case "$lt":
+            return value < argument;
           case "$ne":
-            return argument === null ? value !== null && value !== undefined : value !== argument;
+            if (argument === null) {
+              return value !== null && value !== undefined;
+            }
+            return key.includes(".") ? !values.includes(argument) : value !== argument;
           case "$exists":
             // As in MongoDB, a field stored as null exists
             return (argument === true || argument === "true") === (value !== undefined);
@@ -95,7 +115,7 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
       });
     }
 
-    return value === condition;
+    return key.includes(".") ? values.includes(condition) : value === condition;
   });
 }
 
@@ -118,6 +138,7 @@ function assertNoNull(value: unknown, path = "where") {
 const UNIQUE: Record<string, string[][]> = {
   [`/apps/${APP_ID}/license-keys`]: [["key"]],
   [`/apps/${APP_ID}/grants`]: [["item_id", "order_id"]],
+  [`/apps/${APP_ID}/signing-keys`]: [["slot"]],
 };
 
 function uniqueError(field: string) {
@@ -195,12 +216,28 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
         throw Object.assign(new Error(`Not found: ${url}`), { status: 404 });
       }
 
+      // As in the real API, a write with `where` happens only while the record matches
+      if (data.where && !matches(doc, data.where)) {
+        return null;
+      }
+
       for (const [key, value] of Object.entries(data)) {
+        if (key === "where") {
+          continue;
+        }
         if (key === "$notify") {
           notifications.push({ path: url, ...(value as { id: string }) });
         } else if (key === "$inc") {
           for (const [field, amount] of Object.entries(value as Record<string, number>)) {
             setPath(doc, field, (getPath(doc, field) ?? 0) + amount);
+          }
+        } else if (key === "$push") {
+          for (const [field, item] of Object.entries(value as Record<string, unknown>)) {
+            setPath(doc, field, [...(getPath(doc, field) ?? []), clone(item)]);
+          }
+        } else if (key === "$pull") {
+          for (const [field, condition] of Object.entries(value as Record<string, any>)) {
+            setPath(doc, field, (getPath(doc, field) ?? []).filter((item: any) => !matches(item, condition)));
           }
         } else if (key === "$set") {
           for (const [field, replacement] of Object.entries(value as Record<string, unknown>)) {

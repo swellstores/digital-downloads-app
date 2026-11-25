@@ -9,6 +9,10 @@
       "required": true,
       "unique": true
     },
+    "key_lookup": {
+      "type": "string",
+      "description": "The key without spaces, in upper case. Lookups match this, so keys typed in lower case still work"
+    },
     "product_id": {
       "type": "objectid",
       "required": true
@@ -42,6 +46,10 @@
       "default": "available",
       "required": true
     },
+    "reason": {
+      "type": "string",
+      "description": "Why the key was revoked: order when its whole order's access was revoked (restoring the order restores the key), otherwise revoked on its own"
+    },
     "claims": {
       "type": "int",
       "default": 0,
@@ -71,6 +79,15 @@
       "type": "int",
       "description": "Empty means unlimited"
     },
+    "seats": {
+      "type": "int",
+      "default": 1,
+      "description": "Units this key covers. Its activation limit is the product's limit for its variant times this"
+    },
+    "tier": {
+      "type": "string",
+      "description": "The variant name the key was sold as, e.g. Business. Returned by the license API so software can unlock that tier"
+    },
     "activations": {
       "type": "array",
       "value_type": "object",
@@ -87,6 +104,11 @@
           "type": "date"
         }
       }
+    },
+    "activation_count": {
+      "type": "int",
+      "default": 0,
+      "description": "How many activations the key holds. Activation writes check it against the limit in the same write, so two at once can't both take the last seat"
     },
     "date_assigned": {
       "type": "date"

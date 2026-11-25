@@ -1,5 +1,5 @@
 import { isUniqueViolation } from "./lib/errors";
-import { countAvailable, keysPath } from "./lib/licenses";
+import { countAvailable, keysPath, normalizeKey } from "./lib/licenses";
 import { isObjectId } from "./lib/tokens";
 import { mapLimit } from "./lib/util";
 
@@ -67,9 +67,20 @@ async function importKeys(req: SwellRequest, productId: string, text: unknown, v
   let duplicates = 0;
 
   await mapLimit(keys, 10, async (key) => {
+    const lookup = normalizeKey(key);
+
+    // Keys differing only in case or spaces would validate as one another
+    const same = await req.swell.get(keysPath(req), { where: { key_lookup: lookup }, limit: 1 });
+
+    if (same?.results?.length) {
+      duplicates++;
+      return;
+    }
+
     try {
       await req.swell.post(keysPath(req), {
         key,
+        key_lookup: lookup,
         product_id: productId,
         // Left out rather than null, so pool queries can find it with $exists
         ...(isObjectId(variantId) ? { variant_id: variantId } : {}),

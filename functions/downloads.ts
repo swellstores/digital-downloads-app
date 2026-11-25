@@ -7,6 +7,7 @@ import {
 import { loadCatalog } from "./lib/catalog";
 import { accessToken, describeOrder, getOrder, grantsPath, listGrants } from "./lib/grants";
 import { htmlResponse, renderDownloadsPage, renderMessagePage } from "./lib/html";
+import { formInput } from "./lib/http";
 import { openBucket, presignDownload } from "./lib/s3";
 import { getSettings } from "./lib/settings";
 import { isObjectId, safeEqual } from "./lib/tokens";
@@ -110,19 +111,6 @@ async function authorize(req: SwellRequest, input: Record<string, any>): Promise
   const expected = accessToken(req, order, grants);
 
   return order && expected && safeEqual(token, expected) ? order : null;
-}
-
-/** Form posts usually arrive re-serialized as JSON, but accept raw form text too. */
-function formInput(body: unknown): Record<string, any> {
-  if (typeof body === "string") {
-    const input: Record<string, string> = {};
-    new URLSearchParams(body).forEach((value, key) => {
-      input[key] = value;
-    });
-    return input;
-  }
-
-  return body && typeof body === "object" ? (body as Record<string, any>) : {};
 }
 
 async function renderPage(

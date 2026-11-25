@@ -1,5 +1,6 @@
 import { grantsPath, listGrants } from "./lib/grants";
 import { extendSubscriptionKeys } from "./lib/licenses";
+import { getSettings } from "./lib/settings";
 import type { Subscription } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -20,6 +21,12 @@ export default async function (req: SwellRequest) {
   const grants = await listGrants(req, { subscription_id: req.data.id });
 
   if (grants.length === 0) {
+    return;
+  }
+
+  // Canceled at the period's end: access runs until then, when it turns
+  // inactive (subscription-ended handles that)
+  if (type === "subscription.canceled" && req.data.cancel_at_end && req.data.active !== false) {
     return;
   }
 
@@ -49,6 +56,7 @@ export default async function (req: SwellRequest) {
   const subscription: Subscription | null = await req.swell.get(`/subscriptions/${req.data.id}`);
 
   if (subscription?.date_period_end) {
-    await extendSubscriptionKeys(req, subscription.id, subscription.date_period_end);
+    const settings = await getSettings(req);
+    await extendSubscriptionKeys(req, subscription.id, subscription.date_period_end, settings.licenses.grace_days ?? 0);
   }
 }

@@ -81,6 +81,143 @@ describe("license-api", () => {
   });
 });
 
+describe("license-api fixes", () => {
+  const KEY = "ABCDE-FGHJK-LMNPQ-RSTUV";
+
+  function setup(keyValues: Record<string, any> = {}, grantStatus = "active") {
+    const fake = createFakeSwell();
+    const grant = fake.seed(PATHS.grants, { order_id: objectId(), item_id: objectId(), product_id: objectId(), status: grantStatus });
+    const license = fake.seed(PATHS.keys, {
+      key: KEY,
+      key_lookup: KEY.replace(/\s+/g, "").toUpperCase(),
+      product_id: grant.product_id,
+      source: "generated",
+      status: "assigned",
+      grant_id: grant.id,
+      activation_limit: 2,
+      activations: [],
+      ...keyValues,
+    });
+    return { fake, license };
+  }
+
+  async function call(fake: ReturnType<typeof createFakeSwell>, body: unknown) {
+    const result = await licenseApi(request(fake, { data: body as Record<string, any> }));
+    return result instanceof Response ? { http: result.status, ...(await result.json()) } : { http: 200, ...result };
+  }
+
+  it("matches keys typed in lower case or with spaces, and keys saved before lookups existed", async () => {
+    const { fake } = setup();
+    expect(await call(fake, { action: "validate", key: "abcde-fghjk-lmnpq-rstuv " })).toMatchObject({ valid: true });
+
+    const legacy = setup({ key_lookup: undefined });
+    expect(await call(legacy.fake, { action: "validate", key: KEY })).toMatchObject({ valid: true });
+  });
+
+  it("refuses a key sent for another product", async () => {
+    const { fake } = setup();
+    expect(await call(fake, { action: "validate", key: KEY, product_id: objectId() })).toMatchObject({
+      http: 403,
+      valid: false,
+      error: "product_mismatch",
+    });
+  });
+
+  it("is valid only where it was activated when the client sends its instance", async () => {
+    const { fake } = setup();
+    expect(await call(fake, { action: "validate", key: KEY, instance_id: "site.example" })).toMatchObject({
+      valid: false,
+      status: "not_activated",
+    });
+
+    await call(fake, { action: "activate", key: KEY, instance_id: "https://www.Site.example/" });
+    expect(await call(fake, { action: "validate", key: KEY, instance_id: "site.example" })).toMatchObject({
+      valid: true,
+      activations_used: 1,
+    });
+  });
+
+  it("counts one seat for a site however its address is written", async () => {
+    const { fake } = setup();
+    await call(fake, { action: "activate", key: KEY, instance_id: "https://www.shop.example/" });
+    expect(await call(fake, { action: "activate", key: KEY, instance_id: "shop.example" })).toMatchObject({ activations_used: 1 });
+  });
+
+  it("lets an expired or paused key free a seat, but not a revoked one", async () => {
+    const expired = setup({ date_expires: "2020-01-01T00:00:00.000Z", activations: [{ instance_id: "laptop" }] });
+    expect(await call(expired.fake, { action: "deactivate", key: KEY, instance_id: "laptop" })).toMatchObject({
+      valid: false,
+      activated: false,
+      activations_used: 0,
+    });
+
+    const paused = setup({ activations: [{ instance_id: "laptop" }] }, "suspended");
+    expect(await call(paused.fake, { action: "deactivate", key: KEY, instance_id: "laptop" })).toMatchObject({ activations_used: 0 });
+
+    const revoked = setup({ status: "revoked", activations: [{ instance_id: "laptop" }] });
+    expect(await call(revoked.fake, { action: "deactivate", key: KEY, instance_id: "laptop" })).toMatchObject({
+      http: 403,
+      error: "revoked",
+    });
+  });
+
+  it("accepts form-encoded bodies", async () => {
+    const { fake } = setup();
+    expect(await call(fake, `action=validate&key=${encodeURIComponent(KEY)}`)).toMatchObject({ valid: true });
+  });
+});
+
+describe("license-api signed answers", () => {
+  const KEY = "ABCDE-FGHJK-LMNPQ-RSTUV";
+
+  function setup() {
+    const fake = createFakeSwell();
+    const grant = fake.seed(PATHS.grants, { order_id: objectId(), item_id: objectId(), product_id: objectId(), status: "active" });
+    fake.seed(PATHS.keys, { key: KEY, key_lookup: KEY, product_id: grant.product_id, source: "generated", status: "assigned", grant_id: grant.id });
+    return fake;
+  }
+
+  async function raw(fake: ReturnType<typeof createFakeSwell>, body: Record<string, any>) {
+    const result = await licenseApi(request(fake, { data: body }));
+    return result instanceof Response ? { http: result.status, json: await result.json() } : { http: 200, json: result };
+  }
+
+  it("signs the answer, with the nonce, so a client holding the public key can verify it", async () => {
+    const fake = setup();
+    const { json: keys } = await raw(fake, { action: "keys" });
+    const { http, json: envelope } = await raw(fake, { action: "validate", key: KEY, v: 2, nonce: "n-123" });
+
+    expect(http).toBe(200);
+    expect(envelope.kid).toBe(keys.keys[0].kid);
+
+    const publicKey = await crypto.subtle.importKey(
+      "jwk",
+      { kty: "OKP", crv: "Ed25519", x: keys.keys[0].x },
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    const bytes = Uint8Array.from(atob(envelope.data), (c) => c.charCodeAt(0));
+    const sig = Uint8Array.from(atob(envelope.sig), (c) => c.charCodeAt(0));
+
+    expect(await crypto.subtle.verify({ name: "Ed25519" }, publicKey, sig, bytes)).toBe(true);
+    expect(JSON.parse(new TextDecoder().decode(bytes))).toMatchObject({ valid: true, nonce: "n-123", issued_at: expect.any(String) });
+  });
+
+  it("keeps one signing key across requests, and asks signed callers for a nonce", async () => {
+    const fake = setup();
+    await raw(fake, { action: "validate", key: KEY, v: 2, nonce: "a" });
+    await raw(fake, { action: "validate", key: KEY, v: 2, nonce: "b" });
+
+    expect(fake.all(PATHS.signingKeys)).toHaveLength(1);
+    expect(await raw(fake, { action: "validate", key: KEY, v: 2 })).toMatchObject({ http: 400, json: { error: "nonce_required" } });
+  });
+
+  it("keeps the unsigned answer for callers that don't ask for v2", async () => {
+    expect(await raw(setup(), { action: "validate", key: KEY })).toMatchObject({ http: 200, json: { valid: true } });
+  });
+});
+
 describe("license-guard", () => {
   function setup(available: number) {
     const fake = createFakeSwell();
@@ -101,6 +238,15 @@ describe("license-guard", () => {
       status: 409,
       message: "Only 1 of Pro Plugin left.",
     });
+  });
+
+  it("counts keys for any variant once across the cart", async () => {
+    const { fake, product } = setup(1);
+    const req = request(fake, {
+      data: { items: [{ product_id: product.id, variant_id: objectId(), quantity: 1 }, { product_id: product.id, variant_id: objectId(), quantity: 1 }] },
+    });
+
+    await expect(licenseGuard(req)).rejects.toMatchObject({ code: "license_keys_sold_out", message: "Only 1 of Pro Plugin left." });
   });
 
   it("lets covered orders, other products and renewals through", async () => {

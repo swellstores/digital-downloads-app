@@ -14,7 +14,10 @@
         },
         "source": {
           "type": "string",
-          "enum": ["link", "bucket"],
+          "enum": [
+            "link",
+            "bucket"
+          ],
           "default": "link",
           "description": "link: an external URL. bucket: a file uploaded to the store's own S3-compatible bucket"
         },
@@ -70,7 +73,10 @@
     },
     "license_source": {
       "type": "string",
-      "enum": ["generate", "pool"],
+      "enum": [
+        "generate",
+        "pool"
+      ],
       "default": "generate",
       "description": "generate: create a random key per purchase. pool: hand out keys you imported, and stop sales when none are left"
     },
@@ -92,6 +98,27 @@
       "type": "int",
       "min": 1,
       "description": "Days a key stays valid after purchase. Empty means it never expires"
+    },
+    "license_tiers": {
+      "type": "array",
+      "value_type": "object",
+      "description": "Activations per key for each variant, e.g. Personal 1 site and Business 5. A variant not listed uses license_activation_limit",
+      "fields": {
+        "variant_id": {
+          "type": "objectid",
+          "required": true
+        },
+        "activation_limit": {
+          "type": "int",
+          "min": 1,
+          "description": "Empty means unlimited"
+        }
+      }
+    },
+    "license_seats_from_quantity": {
+      "type": "bool",
+      "default": false,
+      "description": "Give one key per purchase whose activations are the limit times the quantity bought, instead of one key per unit. Generated keys only"
     }
   }
 }

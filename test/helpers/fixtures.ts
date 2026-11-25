@@ -6,6 +6,7 @@ export const PATHS = {
   keys: `/apps/${APP_ID}/license-keys`,
   events: `/apps/${APP_ID}/download-events`,
   jobs: `/apps/${APP_ID}/notify-jobs`,
+  signingKeys: `/apps/${APP_ID}/signing-keys`,
   deliverables: `/products:apps.${APP_ID}.deliverables`,
 };
 

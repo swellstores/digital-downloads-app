@@ -20,6 +20,36 @@ function paid(fake: ReturnType<typeof createFakeSwell>, order: { id: string }, t
 }
 
 describe("grant-access", () => {
+  it("delivers each digital product inside a bundle", async () => {
+    const { fake, product } = setup();
+    const bundle = fake.seed("/products", { name: "Creator Bundle", type: "bundle" });
+    const partId = objectId();
+    const order = seedOrder(fake, [
+      { product_id: bundle.id, bundle_items: [{ id: partId, product_id: product.id, quantity: 1, quantity_total: 1 }] } as any,
+    ]);
+
+    await paid(fake, order);
+
+    expect(fake.all(PATHS.grants)).toMatchObject([{ order_id: order.id, item_id: partId, product_id: product.id }]);
+  });
+
+  it("gives one key whose seats follow the quantity, with the variant's limit", async () => {
+    const variantId = objectId();
+    const { fake, product } = setup({
+      app: {
+        license_enabled: true,
+        license_seats_from_quantity: true,
+        license_activation_limit: 1,
+        license_tiers: [{ variant_id: variantId, activation_limit: 5 }],
+      },
+    });
+    const order = seedOrder(fake, [{ product_id: product.id, variant_id: variantId, quantity: 3, variant: { name: "Business" } } as any]);
+
+    await paid(fake, order);
+
+    expect(fake.all(PATHS.keys)).toMatchObject([{ seats: 3, activation_limit: 15, tier: "Business" }]);
+  });
+
   it("grants a paid order's digital items, writes its link and emails the buyer", async () => {
     const { fake, product } = setup({
       app: { license_enabled: true, license_source: "generate", download_limit: 3 },

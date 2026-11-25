@@ -45,18 +45,25 @@ export default async function (req: SwellRequest) {
       }
     }
 
-    for (const [variantId, quantity] of needed) {
-      const available = await countAvailable(req, product.id, variantId || null);
+    // Keys for one variant serve only it; keys for any variant are shared, so
+    // they're counted once for the whole cart, not once per variant
+    const shared = await countAvailable(req, product.id, null);
+    let sharedNeeded = 0;
 
-      if (available < quantity) {
-        throw req.reject(
-          "license_keys_sold_out",
-          available > 0
-            ? `Only ${available} of ${product.name} left.`
-            : `${product.name} is sold out.`,
-          { status: 409 },
-        );
-      }
+    for (const [variantId, quantity] of needed) {
+      const own = variantId ? (await countAvailable(req, product.id, variantId)) - shared : 0;
+      sharedNeeded += Math.max(quantity - own, 0);
+    }
+
+    if (sharedNeeded > shared) {
+      const total = [...needed.values()].reduce((sum, quantity) => sum + quantity, 0);
+      const available = total - (sharedNeeded - shared);
+
+      throw req.reject(
+        "license_keys_sold_out",
+        available > 0 ? `Only ${available} of ${product.name} left.` : `${product.name} is sold out.`,
+        { status: 409 },
+      );
     }
   }
 }

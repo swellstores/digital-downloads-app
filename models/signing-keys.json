@@ -1,0 +1,31 @@
+{
+  "description": "Keys the license API signs its answers with (Ed25519), so software can tell a real answer from a faked one. Test and live each have their own. The newest active key signs; older keys stay listed for 30 days after rotation so clients can still check answers they saved.",
+  "label": "Signing key",
+  "plural": "Signing keys",
+  "name_field": "kid",
+  "fields": {
+    "slot": {
+      "type": "string",
+      "unique": true,
+      "description": "current for the key in use. Unique, so two first requests can't both create one"
+    },
+    "kid": {
+      "type": "string",
+      "required": true,
+      "description": "Key id clients match a signature to"
+    },
+    "public_jwk": {
+      "type": "object",
+      "description": "The public key as a JWK, published by the license API's keys action"
+    },
+    "private_jwk": {
+      "type": "object",
+      "private": true,
+      "description": "The private key as a JWK. Never sent to clients"
+    },
+    "date_retired": {
+      "type": "date",
+      "description": "When this key stopped signing. Listed until 30 days after"
+    }
+  }
+}

@@ -7,6 +7,8 @@ export interface DeliverySettings {
 
 export interface LicenseSettings {
   low_stock_threshold?: number | null;
+  /** Days a subscription's keys keep validating after its paid period, while the renewal settles */
+  grace_days?: number | null;
 }
 
 export interface AppSettings {
@@ -20,6 +22,7 @@ export interface AppSettings {
 // Installed apps start with empty settings: defaults in settings/*.json are
 // only shown in the form, so the code applies them when a value is unset
 const DEFAULT_LOW_STOCK_THRESHOLD = 10;
+const DEFAULT_GRACE_DAYS = 7;
 
 /** Settings come back namespaced by settings file name. */
 export async function getSettings(req: SwellRequest): Promise<AppSettings> {
@@ -31,6 +34,7 @@ export async function getSettings(req: SwellRequest): Promise<AppSettings> {
     licenses: {
       ...all.licenses,
       low_stock_threshold: all.licenses?.low_stock_threshold ?? DEFAULT_LOW_STOCK_THRESHOLD,
+      grace_days: all.licenses?.grace_days ?? DEFAULT_GRACE_DAYS,
     },
     storage: all.storage ?? {},
   };

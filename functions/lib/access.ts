@@ -3,6 +3,7 @@ import type { Deliverable, DigitalConfig, Grant, Order, Product } from "./types"
 export type Denial =
   | "revoked"
   | "suspended"
+  | "ended"
   | "canceled"
   | "refunded"
   | "expired"
@@ -11,6 +12,7 @@ export type Denial =
 export const DENIAL_MESSAGES: Record<Denial, string> = {
   revoked: "Access to this purchase has been removed.",
   suspended: "Downloads are paused while your subscription isn't active.",
+  ended: "Your subscription has ended, so its downloads are no longer available.",
   canceled: "This order was canceled.",
   refunded: "This order was refunded.",
   expired: "Your download period has ended.",
@@ -78,7 +80,8 @@ export function grantDenial(
   }
 
   if (grant.status === "suspended") {
-    return "suspended";
+    // A canceled subscription has ended; a paused one can come back
+    return grant.reason === "subscription_canceled" ? "ended" : "suspended";
   }
 
   if (order.canceled) {

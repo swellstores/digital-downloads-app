@@ -100,7 +100,8 @@ export async function grantOrder(
   order: Order,
   options: GrantOptions = {},
 ): Promise<GrantResult | null> {
-  const items = order.items ?? [];
+  // A bundle's products are delivered one by one, each as its own line
+  const items = deliveryLines(order);
 
   // Functions time out after 10 seconds, so independent reads go out together
   const [catalog, settings, existing] = await Promise.all([
@@ -176,13 +177,16 @@ export async function grantOrder(
         item.quantity,
         subscription,
         newGrant,
+        settings.licenses.grace_days ?? 0,
+        item.variant?.name ?? null,
       );
 
       keysMissing += missing;
 
       if (config.license_source === "pool") {
-        const use = poolUse.get(item.product_id) ?? { claimed: 0, missing: 0 };
-        poolUse.set(item.product_id, {
+        const poolKey = `${item.product_id}|${item.variant_id ?? ""}`;
+        const use = poolUse.get(poolKey) ?? { claimed: 0, missing: 0 };
+        poolUse.set(poolKey, {
           claimed: use.claimed + issued,
           missing: use.missing + missing,
         });
@@ -224,12 +228,39 @@ export async function grantOrder(
       settings.id,
       notify ? { grants, catalog } : undefined,
     ),
-    ...[...poolUse].map(([productId, use]) =>
-      warnIfLow(req, productId, use, settings.licenses.low_stock_threshold, order.number),
-    ),
+    ...[...poolUse].map(([poolKey, use]) => {
+      const [productId, variantId] = poolKey.split("|");
+      return warnIfLow(req, productId, variantId || null, use, settings.licenses.low_stock_threshold, order.number);
+    }),
   ]);
 
   return { grants, keysMissing, access, notified: notify };
+}
+
+/**
+ * The order's lines as the app delivers them: each line, and each product
+ * inside a bundle line (keyed by the bundle item's own id), still owed after
+ * cancellations and returns.
+ */
+export function deliveryLines(order: Order): OrderItem[] {
+  return (order.items ?? []).flatMap((item) => {
+    const bundled = (item.bundle_items ?? []).map((part) => ({
+      id: part.id,
+      product_id: part.product_id,
+      variant_id: part.variant_id ?? null,
+      quantity: part.quantity_total ?? (part.quantity ?? 1) * (item.quantity ?? 1),
+      product_name: part.product_name ?? undefined,
+      variant: part.variant ?? null,
+      bundle_line_id: item.id,
+    }));
+
+    return [item, ...bundled];
+  });
+}
+
+/** Units of a line no longer owed: canceled or returned. */
+export function linesRemoved(item: OrderItem): number {
+  return (item.quantity_canceled ?? 0) + (item.quantity_returned ?? 0);
 }
 
 /** Returns the grant, and whether this call created it. */
