@@ -158,9 +158,16 @@ export async function issueKeys(
       : addDays(now, config.license_valid_days),
   };
 
+  // A customer buying again keeps their key, extended, in place of one new key
+  let renewed = 0;
+
+  if (needed > 0 && newGrant && !subscription && config.license_renewal === "extend" && grant.account_id) {
+    renewed = (await renewKey(req, grant, config, now)) ? 1 : 0;
+  }
+
   // Several keys at once keeps large quantities inside the function timeout.
   // A timed-out run is retried, and the lookup above makes the retry top up.
-  const results = await mapLimit(Array.from({ length: needed }), 5, async () => {
+  const results = await mapLimit(Array.from({ length: needed - renewed }), 5, async () => {
     if (config.license_source === "pool") {
       const key = await claimPoolKey(req, grant.product_id, grant.variant_id);
 
@@ -192,7 +199,46 @@ export async function issueKeys(
 
   const issued = results.filter(Boolean).length;
 
-  return { issued, missing: needed - issued };
+  return { issued: issued + renewed, missing: needed - renewed - issued };
+}
+
+/** The customer's key for this product and variant that a repeat purchase extends, latest expiry first. */
+export async function findRenewableKey(
+  req: SwellRequest,
+  accountId: string,
+  productId: string,
+  variantId?: string | null,
+): Promise<LicenseKey | null> {
+  const keys = await listKeys(req, { account_id: accountId, product_id: productId, status: "assigned" }, 50);
+  const matching = keys
+    .filter((key) => (key.variant_id ?? null) === (variantId ?? null) && !key.subscription_id)
+    .sort((a, b) => String(b.date_expires ?? "9999").localeCompare(String(a.date_expires ?? "9999")));
+
+  return matching[0] ?? null;
+}
+
+/**
+ * Moves the customer's key to the new purchase and extends it: valid days from
+ * its expiry, or from today when it has already expired. False when they have
+ * no key to extend.
+ */
+async function renewKey(req: SwellRequest, grant: Grant, config: DigitalConfig, now: Date): Promise<boolean> {
+  const key = await findRenewableKey(req, grant.account_id!, grant.product_id, grant.variant_id);
+
+  if (!key) {
+    return false;
+  }
+
+  const from = key.date_expires && new Date(key.date_expires) > now ? new Date(key.date_expires) : now;
+
+  await req.swell.put(`${keysPath(req)}/${key.id}`, {
+    order_id: grant.order_id,
+    item_id: grant.item_id,
+    grant_id: grant.id,
+    date_expires: addDays(from, config.license_valid_days),
+  });
+
+  return true;
 }
 
 /**
@@ -340,4 +386,52 @@ export async function warnIfLow(
       },
     },
   });
+}
+
+export type KeyStatus = "active" | "revoked" | "expired" | "suspended";
+
+/** Whether a sold key works now, from the key and its access. */
+export async function keyStatus(req: SwellRequest, license: LicenseKey): Promise<KeyStatus> {
+  if (license.status === "revoked") {
+    return "revoked";
+  }
+
+  if (license.date_expires && new Date(license.date_expires) <= new Date()) {
+    return "expired";
+  }
+
+  if (license.grant_id) {
+    const grant: Grant | null = await req.swell.get(`/apps/${req.appId}/grants/${license.grant_id}`);
+
+    // A canceled subscription's keys have expired; a paused one's are suspended
+    if (grant?.status === "suspended") {
+      return grant.reason === "subscription_canceled" ? "expired" : "suspended";
+    }
+
+    if (grant?.status === "revoked") {
+      return "revoked";
+    }
+  }
+
+  return "active";
+}
+
+
+/**
+ * Site addresses compare without their scheme, "www." or trailing slash, so
+ * https://www.example.com/ and example.com take one seat. Other ids (machine
+ * ids) are only trimmed.
+ */
+export function normalizeInstance(value: string): string {
+  const trimmed = value.trim();
+
+  if (!/^https?:\/\//i.test(trimmed) && !/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return trimmed
+    .replace(/^https?:\/\//i, "")
+    .replace(/^www\./i, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
 }

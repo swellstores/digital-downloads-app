@@ -1,10 +1,13 @@
-import { grantsPath } from "./lib/grants";
 import { formInput } from "./lib/http";
-import { digitalConfig } from "./lib/access";
-import { findKey, keyActivationLimit, keysPath } from "./lib/licenses";
-import { publicKeys, signAnswer } from "./lib/signing";
+import { deliverablesForVariant, digitalConfig } from "./lib/access";
+import { loadCatalog } from "./lib/catalog";
+import { functionsBaseUrl } from "./lib/links";
+import { compareVersions } from "./lib/versions";
+import { findKey, keyActivationLimit, keysPath, keyStatus, normalizeInstance, type KeyStatus } from "./lib/licenses";
+import { countFailure } from "./lib/rate-limit";
+import { makeLinkToken, publicKeys, signAnswer } from "./lib/signing";
 import { isObjectId } from "./lib/tokens";
-import type { Activation, Grant, LicenseKey, Product } from "./lib/types";
+import type { Activation, LicenseKey, Product } from "./lib/types";
 
 export const config: SwellConfig = {
   description: "License key API for your software: validate, activate and deactivate keys",
@@ -14,16 +17,29 @@ export const config: SwellConfig = {
   },
 };
 
-type Action = "validate" | "activate" | "deactivate";
+type Action = "validate" | "activate" | "deactivate" | "check_update";
 
 /** An answer before it's sent: its HTTP status and body. */
 interface Answer {
   http: number;
   body: Record<string, unknown>;
 }
-type Status = "active" | "revoked" | "expired" | "suspended" | "not_activated";
+type Status = KeyStatus | "not_activated";
 
-const ACTIONS: Action[] = ["validate", "activate", "deactivate"];
+const ACTIONS: Action[] = ["validate", "activate", "deactivate", "check_update"];
+
+// WordPress fetches an update's package hours after checking for it
+const PACKAGE_LINK_SECONDS = 24 * 3600;
+
+// More unknown keys than this in a minute means someone is guessing keys
+const MAX_NOT_FOUND_PER_MINUTE = 30;
+const LOCK_MS = 60_000;
+
+/**
+ * Until when this isolate answers only devices already activated. Each isolate
+ * learns of an attack on its own first miss, so this costs nothing until then.
+ */
+let lockedUntil = 0;
 
 const STATUS_MESSAGES: Record<Exclude<Status, "active" | "not_activated">, string> = {
   revoked: "This license key has been revoked.",
@@ -82,7 +98,7 @@ async function answer(req: SwellRequest, body: Record<string, any>): Promise<Ans
   const key = typeof body.key === "string" ? body.key.trim() : "";
 
   if (!ACTIONS.includes(action)) {
-    return failure(400, "invalid_action", "action must be validate, activate or deactivate.");
+    return failure(400, "invalid_action", "action must be validate, activate, deactivate or check_update.");
   }
 
   if (!key || key.length > 200) {
@@ -90,9 +106,15 @@ async function answer(req: SwellRequest, body: Record<string, any>): Promise<Ans
   }
 
   const license = await findKey(req, key);
+  const locked = Date.now() < lockedUntil;
 
   // Unclaimed pool keys don't belong to anyone yet
   if (!license || license.status === "available") {
+    if (locked || (await countFailure(req, "not_found")) > MAX_NOT_FOUND_PER_MINUTE) {
+      lockedUntil = Math.max(lockedUntil, Date.now() + LOCK_MS);
+      return rateLimited();
+    }
+
     return failure(404, "not_found", "License key not found.");
   }
 
@@ -109,7 +131,17 @@ async function answer(req: SwellRequest, body: Record<string, any>): Promise<Ans
 
   const activations = license.activations ?? [];
   const existing = activations.some((activation) => normalizeInstance(activation.instance_id) === instanceId);
-  const status = await licenseStatus(req, license);
+
+  // While keys are being guessed, only devices already activated get answers
+  if (locked && !existing) {
+    return rateLimited();
+  }
+
+  const status = await keyStatus(req, license);
+
+  if (action === "check_update") {
+    return checkUpdate(req, body, license, status, instanceId, existing);
+  }
 
   if (action === "validate") {
     // Valid only where it was activated, when the key counts activations
@@ -188,23 +220,53 @@ async function answer(req: SwellRequest, body: Record<string, any>): Promise<Ans
   return failure(400, "invalid_action", "action must be validate, activate or deactivate.");
 }
 
-/**
- * Site addresses compare without their scheme, "www." or trailing slash, so
- * https://www.example.com/ and example.com take one seat. Other ids (machine
- * ids) are only trimmed.
- */
-export function normalizeInstance(value: string): string {
-  const trimmed = value.trim();
 
-  if (!/^https?:\/\//i.test(trimmed) && !/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(trimmed)) {
-    return trimmed;
+/**
+ * The newest package for the key's product, variant and platform, in the shape
+ * WordPress's update hooks expect. Only a working key that's activated here
+ * (when it counts activations) gets the package link; an expired one still
+ * hears about the version.
+ */
+async function checkUpdate(
+  req: SwellRequest,
+  body: Record<string, any>,
+  license: LicenseKey,
+  status: Status,
+  instanceId: string,
+  activated: boolean,
+): Promise<Answer> {
+  const current = typeof body.current_version === "string" ? body.current_version.slice(0, 50) : "";
+  const platform = typeof body.platform === "string" ? body.platform.trim().toLowerCase() : "";
+  const catalog = await loadCatalog(req, [license.product_id]);
+  const packages = deliverablesForVariant(catalog.get(license.product_id)?.config.deliverables ?? [], license.variant_id).filter(
+    (deliverable) => deliverable.package && deliverable.version,
+  );
+  const forPlatform = packages.filter((deliverable) => (deliverable.platform ?? "").toLowerCase() === platform);
+  const candidates = forPlatform.length > 0 ? forPlatform : packages.filter((deliverable) => !deliverable.platform);
+  const latest = candidates.sort((a, b) => compareVersions(b.version!, a.version!))[0];
+
+  if (!latest) {
+    return ok({ valid: status === "active", update_available: false, version: null, ...describe(license, status) });
   }
 
-  return trimmed
-    .replace(/^https?:\/\//i, "")
-    .replace(/^www\./i, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
+  const usable = status === "active" && (!license.activation_limit || (instanceId !== "" && activated));
+  const packageUrl = usable
+    ? `${await functionsBaseUrl(req)}/license-package?t=${encodeURIComponent(
+        await makeLinkToken(req, { k: license.id, d: latest.id, i: instanceId }, PACKAGE_LINK_SECONDS),
+      )}`
+    : null;
+
+  return ok({
+    valid: status === "active",
+    update_available: current ? compareVersions(latest.version!, current) > 0 : true,
+    version: latest.version,
+    changelog: latest.changelog ?? null,
+    package_url: packageUrl,
+    requires: latest.requires ?? null,
+    requires_php: latest.requires_php ?? null,
+    tested: latest.tested ?? null,
+    ...describe(license, status),
+  });
 }
 
 /** The key's limit from its product's current settings; the stored limit when the product is gone. */
@@ -216,31 +278,6 @@ async function currentLimit(req: SwellRequest, license: LicenseKey): Promise<num
   }
 
   return keyActivationLimit(digitalConfig(product, req.appId!), license.variant_id, license.seats ?? 1);
-}
-
-async function licenseStatus(req: SwellRequest, license: LicenseKey): Promise<Status> {
-  if (license.status === "revoked") {
-    return "revoked";
-  }
-
-  if (license.date_expires && new Date(license.date_expires) <= new Date()) {
-    return "expired";
-  }
-
-  if (license.grant_id) {
-    const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${license.grant_id}`);
-
-    // A canceled subscription's keys have expired; a paused one's are suspended
-    if (grant?.status === "suspended") {
-      return grant.reason === "subscription_canceled" ? "expired" : "suspended";
-    }
-
-    if (grant?.status === "revoked") {
-      return "revoked";
-    }
-  }
-
-  return "active";
 }
 
 /**
@@ -317,6 +354,18 @@ function describe(license: LicenseKey, status: Status) {
     })),
     date_expires: license.date_expires ?? null,
   };
+}
+
+/** Clients should keep their last known good answer and try again later. */
+function rateLimited(): Answer {
+  return failure(429, "rate_limited", "Too many requests. Try again in a minute.", {
+    retry_after: Math.max(Math.ceil((lockedUntil - Date.now()) / 1000), 1),
+  });
+}
+
+/** For tests: forget a lock from an earlier test. */
+export function resetRateLimit() {
+  lockedUntil = 0;
 }
 
 function ok(body: Record<string, unknown>): Answer {

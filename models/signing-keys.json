@@ -26,6 +26,11 @@
     "date_retired": {
       "type": "date",
       "description": "When this key stopped signing. Listed until 30 days after"
+    },
+    "hmac_secret": {
+      "type": "string",
+      "private": true,
+      "description": "Secret for the app's own short-lived links, such as update packages. Never sent to clients"
     }
   }
 }

@@ -1,5 +1,5 @@
 import { isUniqueViolation } from "./errors";
-import { randomToken } from "./tokens";
+import { randomToken, safeEqual } from "./tokens";
 import type { Page } from "./types";
 
 /**
@@ -16,6 +16,7 @@ export interface SigningKey {
   kid: string;
   public_jwk: JsonWebKey;
   private_jwk?: JsonWebKey;
+  hmac_secret?: string;
   date_retired?: string | null;
 }
 
@@ -135,4 +136,65 @@ export async function rotateSigningKey(req: SwellRequest): Promise<SigningKey> {
   });
 
   return currentSigningKey(req);
+}
+
+/**
+ * A secret for the app's own short-lived links (update packages), kept on the
+ * current signing key's record and made on first use. Never leaves the app.
+ */
+export async function linkSecret(req: SwellRequest): Promise<string> {
+  const key = await currentSigningKey(req);
+
+  if (key.hmac_secret) {
+    return key.hmac_secret;
+  }
+
+  // Only the first writer's secret sticks
+  await req.swell.put(`${keysPath(req)}/${key.id}`, {
+    hmac_secret: randomToken(32),
+    where: { hmac_secret: { $exists: false } },
+  });
+
+  const fresh = (await req.swell.get(`${keysPath(req)}/${key.id}`)) as SigningKey | null;
+
+  if (!fresh?.hmac_secret) {
+    throw new Error("Could not set up the link secret");
+  }
+
+  return fresh.hmac_secret;
+}
+
+function base64url(bytes: ArrayBuffer | Uint8Array): string {
+  return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function hmac(secret: string, text: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64url(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
+}
+
+/** A signed, expiring token for one of the app's own links. */
+export async function makeLinkToken(req: SwellRequest, claims: Record<string, unknown>, seconds: number): Promise<string> {
+  const body = base64url(new TextEncoder().encode(JSON.stringify({ ...claims, e: Math.floor(Date.now() / 1000) + seconds })));
+  return `${body}.${await hmac(await linkSecret(req), body)}`;
+}
+
+/** The token's claims, or null when it's forged, malformed or expired. */
+export async function readLinkToken(req: SwellRequest, token: unknown): Promise<Record<string, any> | null> {
+  if (typeof token !== "string" || token.length > 2000) {
+    return null;
+  }
+
+  const [body, signature] = token.split(".");
+
+  if (!body || !signature || !safeEqual(signature, await hmac(await linkSecret(req), body))) {
+    return null;
+  }
+
+  try {
+    const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+    return typeof claims?.e === "number" && claims.e > Date.now() / 1000 ? claims : null;
+  } catch {
+    return null;
+  }
 }

@@ -53,6 +53,31 @@
         "version": {
           "type": "string",
           "description": "Optional version label shown to buyers, e.g. 2.1"
+        },
+        "package": {
+          "type": "bool",
+          "default": false,
+          "description": "The software package the license API's update check offers. Its version must be semantic, like 2.1.0"
+        },
+        "platform": {
+          "type": "string",
+          "description": "For a package: the platform it's for, like wordpress, windows or mac. Empty means any"
+        },
+        "changelog": {
+          "type": "string",
+          "description": "For a package: what changed in this version, shown by update checks"
+        },
+        "requires": {
+          "type": "string",
+          "description": "For a WordPress package: the lowest WordPress version it needs"
+        },
+        "requires_php": {
+          "type": "string",
+          "description": "For a WordPress package: the lowest PHP version it needs"
+        },
+        "tested": {
+          "type": "string",
+          "description": "For a WordPress package: the highest WordPress version it was tested with"
         }
       }
     },
@@ -119,6 +144,15 @@
       "type": "bool",
       "default": false,
       "description": "Give one key per purchase whose activations are the limit times the quantity bought, instead of one key per unit. Generated keys only"
+    },
+    "license_renewal": {
+      "type": "string",
+      "enum": [
+        "new_key",
+        "extend"
+      ],
+      "default": "new_key",
+      "description": "new_key: every purchase gets its own key. extend: a customer who buys again keeps their key, valid for another license_valid_days from today or from its expiry, whichever is later"
     }
   }
 }

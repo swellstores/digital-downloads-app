@@ -1,4 +1,4 @@
-import { countAvailable } from "./lib/licenses";
+import { countAvailable, findRenewableKey } from "./lib/licenses";
 import type { OrderItem, Page, Product } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -31,7 +31,7 @@ export default async function (req: SwellRequest) {
       [`$app.${req.appId}.license_enabled`]: true,
       [`$app.${req.appId}.license_source`]: "pool",
     },
-    fields: "id,name",
+    fields: `id,name,$app.${req.appId}.license_renewal`,
     limit: productIds.length,
   });
 
@@ -42,6 +42,15 @@ export default async function (req: SwellRequest) {
       if (item.product_id === product.id) {
         const variant = item.variant_id ?? "";
         needed.set(variant, (needed.get(variant) ?? 0) + (item.quantity ?? 1));
+      }
+    }
+
+    // A customer renewing keeps their key, so one unit needs no new one
+    if ((product as any).$app?.[req.appId!]?.license_renewal === "extend" && req.data.account_id) {
+      for (const [variantId, quantity] of needed) {
+        if (quantity > 0 && (await findRenewableKey(req, req.data.account_id, product.id, variantId || null))) {
+          needed.set(variantId, quantity - 1);
+        }
       }
     }
 

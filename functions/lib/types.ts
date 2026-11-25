@@ -11,6 +11,12 @@ export interface Deliverable {
   variant_id?: string | null;
   version?: string | null;
   date_updated?: string;
+  package?: boolean;
+  platform?: string | null;
+  changelog?: string | null;
+  requires?: string | null;
+  requires_php?: string | null;
+  tested?: string | null;
 }
 
 /** A product's `$app.digital_downloads` values, with deliverables loaded. */
@@ -25,6 +31,7 @@ export interface DigitalConfig {
   license_valid_days?: number | null;
   license_tiers?: Array<{ variant_id: string; activation_limit?: number | null }> | null;
   license_seats_from_quantity?: boolean;
+  license_renewal?: "new_key" | "extend";
 }
 
 export interface Product {

@@ -33,6 +33,28 @@ describe("grant-access", () => {
     expect(fake.all(PATHS.grants)).toMatchObject([{ order_id: order.id, item_id: partId, product_id: product.id }]);
   });
 
+  it("extends a returning customer's key instead of giving a new one", async () => {
+    const { fake, product } = setup({ app: { license_enabled: true, license_renewal: "extend", license_valid_days: 365 } });
+    const accountId = objectId();
+    const old = fake.seed(PATHS.keys, {
+      key: "OLD-KEY",
+      product_id: product.id,
+      account_id: accountId,
+      source: "generated",
+      status: "assigned",
+      date_expires: "2020-01-01T00:00:00.000Z",
+    });
+    const order = seedOrder(fake, [{ product_id: product.id }], { account_id: accountId });
+
+    await paid(fake, order);
+
+    expect(fake.all(PATHS.keys)).toHaveLength(1);
+    const renewed = fake.find(PATHS.keys, old.id)!;
+    expect(renewed.order_id).toBe(order.id);
+    // Expired, so the year runs from today
+    expect(new Date(renewed.date_expires).getTime()).toBeGreaterThan(Date.now() + 364 * 86_400_000);
+  });
+
   it("gives one key whose seats follow the quantity, with the variant's limit", async () => {
     const variantId = objectId();
     const { fake, product } = setup({

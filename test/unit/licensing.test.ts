@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { post as licenseApi } from "../../functions/license-api";
+import { post as licenseApi, resetRateLimit } from "../../functions/license-api";
 import licenseGuard from "../../functions/license-guard";
+import { get as licensePackage } from "../../functions/license-package";
 import productActions from "../../functions/product-actions";
 import { createFakeSwell, objectId } from "../helpers/fake-swell";
 import { PATHS, request, seedProduct } from "../helpers/fixtures";
@@ -164,6 +165,79 @@ describe("license-api fixes", () => {
   it("accepts form-encoded bodies", async () => {
     const { fake } = setup();
     expect(await call(fake, `action=validate&key=${encodeURIComponent(KEY)}`)).toMatchObject({ valid: true });
+  });
+});
+
+describe("license-api update check", () => {
+  it("offers the newest package for the platform, with a link that checks the key again", async () => {
+    const fake = createFakeSwell();
+    const { product } = seedProduct(fake, {
+      app: { license_enabled: true },
+      deliverables: [
+        { name: "Plugin 2.0", url: "https://example.com/v2.zip", package: true, platform: "wordpress", version: "2.0.0" },
+        { name: "Plugin 2.10", url: "https://example.com/v210.zip", package: true, platform: "wordpress", version: "2.10.0", changelog: "Faster", tested: "6.7" },
+        { name: "Mac app", url: "https://example.com/mac.dmg", package: true, platform: "mac", version: "9.0.0" },
+        { name: "Manual", url: "https://example.com/manual.pdf" },
+      ],
+    });
+    const grant = fake.seed(PATHS.grants, { order_id: objectId(), item_id: objectId(), product_id: product.id, status: "active" });
+    const license = fake.seed(PATHS.keys, {
+      key: "PLUGIN-KEY",
+      key_lookup: "PLUGIN-KEY",
+      product_id: product.id,
+      source: "generated",
+      status: "assigned",
+      grant_id: grant.id,
+      activation_limit: 1,
+      activation_count: 1,
+      activations: [{ instance_id: "shop.example" }],
+    });
+
+    const result = (await licenseApi(
+      request(fake, { data: { action: "check_update", key: "PLUGIN-KEY", instance_id: "https://shop.example", current_version: "2.9.1", platform: "wordpress" } }),
+    )) as Record<string, any>;
+
+    expect(result).toMatchObject({ valid: true, update_available: true, version: "2.10.0", changelog: "Faster", tested: "6.7" });
+    const token = new URL(result.package_url).searchParams.get("t");
+
+    const sent = (await licensePackage(request(fake, { method: "GET", query: { t: token! } }))) as Response;
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get("location")).toBe("https://example.com/v210.zip");
+
+    // Revoked since: the same link gives nothing
+    fake.find(PATHS.keys, license.id)!.status = "revoked";
+    expect(((await licensePackage(request(fake, { method: "GET", query: { t: token! } }))) as Response).status).toBe(403);
+  });
+});
+
+describe("license-api rate limit", () => {
+  it("answers only activated devices for a minute after a burst of unknown keys", async () => {
+    resetRateLimit();
+    const fake = createFakeSwell();
+    const grant = fake.seed(PATHS.grants, { order_id: objectId(), item_id: objectId(), product_id: objectId(), status: "active" });
+    fake.seed(PATHS.keys, {
+      key: "REAL-KEY",
+      key_lookup: "REAL-KEY",
+      product_id: grant.product_id,
+      source: "generated",
+      status: "assigned",
+      grant_id: grant.id,
+      activation_limit: 2,
+      activations: [{ instance_id: "laptop" }],
+    });
+    const call = async (body: Record<string, any>) => {
+      const result = await licenseApi(request(fake, { data: body }));
+      return result instanceof Response ? { http: result.status, ...(await result.json()) } : { http: 200, ...result };
+    };
+
+    for (let i = 0; i < 30; i++) {
+      expect(await call({ action: "validate", key: `GUESS-${i}` })).toMatchObject({ http: 404 });
+    }
+
+    expect(await call({ action: "validate", key: "GUESS-X" })).toMatchObject({ http: 429, error: "rate_limited" });
+    expect(await call({ action: "validate", key: "REAL-KEY" })).toMatchObject({ http: 429 });
+    expect(await call({ action: "validate", key: "REAL-KEY", instance_id: "laptop" })).toMatchObject({ http: 200, valid: true });
+    resetRateLimit();
   });
 });
 

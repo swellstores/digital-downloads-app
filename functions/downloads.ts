@@ -2,14 +2,12 @@ import {
   DENIAL_MESSAGES,
   deliverablesForVariant,
   downloadDenial,
-  isSafeLink,
 } from "./lib/access";
 import { loadCatalog } from "./lib/catalog";
 import { accessToken, describeOrder, getOrder, grantsPath, listGrants } from "./lib/grants";
 import { htmlResponse, renderDownloadsPage, renderMessagePage } from "./lib/html";
 import { formInput } from "./lib/http";
-import { openBucket, presignDownload } from "./lib/s3";
-import { getSettings } from "./lib/settings";
+import { destinationFor } from "./lib/delivery";
 import { isObjectId, safeEqual } from "./lib/tokens";
 import type { Deliverable, Grant, Order } from "./lib/types";
 
@@ -136,25 +134,6 @@ function invalidLink() {
     ),
     404,
   );
-}
-
-/** Bucket files get a link that expires in minutes; links go straight to their URL. */
-async function destinationFor(req: SwellRequest, deliverable: Deliverable): Promise<string | null> {
-  if (deliverable.source === "bucket") {
-    const bucket = openBucket((await getSettings(req)).storage);
-
-    if (!bucket || !deliverable.object_key) {
-      return null;
-    }
-
-    return presignDownload(
-      bucket,
-      deliverable.object_key,
-      deliverable.filename || deliverable.name,
-    );
-  }
-
-  return isSafeLink(deliverable.url) ? deliverable.url : null;
 }
 
 async function recordDownload(req: SwellRequest, grant: Grant, deliverable: Deliverable) {
