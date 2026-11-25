@@ -110,6 +110,15 @@ export function downloadsLeft(grant: Grant, deliverableId: string): number | nul
   return Math.max(grant.download_limit - used, 0);
 }
 
+// Downloading the same file again this soon is a retry, not another download
+export const RETRY_WINDOW_MS = 30 * 60_000;
+
+/** Whether the buyer downloaded this file in the last 30 minutes, so another try is a retry. */
+export function isRetry(grant: Grant, deliverableId: string, now = new Date()): boolean {
+  const last = grant.last_downloads?.[deliverableId];
+  return Boolean(last && now.getTime() - new Date(last).getTime() < RETRY_WINDOW_MS);
+}
+
 export function downloadDenial(
   grant: Grant,
   order: Pick<Order, "canceled" | "refunded">,
@@ -118,7 +127,8 @@ export function downloadDenial(
 ): Denial | null {
   return (
     grantDenial(grant, order, now) ??
-    (downloadsLeft(grant, deliverableId) === 0 ? "limit" : null)
+    // A retry of the last download still works when the limit is reached
+    (downloadsLeft(grant, deliverableId) === 0 && !isRetry(grant, deliverableId, now) ? "limit" : null)
   );
 }
 

@@ -140,6 +140,8 @@ const UNIQUE: Record<string, string[][]> = {
   [`/apps/${APP_ID}/grants`]: [["item_id", "order_id"]],
   [`/apps/${APP_ID}/signing-keys`]: [["slot"]],
   [`/apps/${APP_ID}/rate-limits`]: [["bucket"]],
+  [`/apps/${APP_ID}/sends`]: [["bucket"]],
+  [`/apps/${APP_ID}/tickets`]: [["ticket_id"]],
 };
 
 function uniqueError(field: string) {

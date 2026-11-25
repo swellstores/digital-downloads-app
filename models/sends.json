@@ -1,0 +1,14 @@
+{
+  "description": "One record per email the storefront asked the app to resend, per order or email address and time window. Its unique bucket stops two requests in the same window from both sending",
+  "label": "Send",
+  "plural": "Sends",
+  "name_field": "bucket",
+  "fields": {
+    "bucket": {
+      "type": "string",
+      "required": true,
+      "unique": true,
+      "description": "What was sent and the window, e.g. order:<id>:<window> or find:<email hash>:<window>"
+    }
+  }
+}

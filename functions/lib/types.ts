@@ -32,6 +32,8 @@ export interface DigitalConfig {
   license_tiers?: Array<{ variant_id: string; activation_limit?: number | null }> | null;
   license_seats_from_quantity?: boolean;
   license_renewal?: "new_key" | "extend";
+  /** A "How to use this" note shown to buyers with their downloads */
+  instructions?: string | null;
 }
 
 export interface Product {
@@ -106,6 +108,8 @@ export interface Grant {
   status: GrantStatus;
   reason?: string | null;
   download_counts?: Record<string, number> | null;
+  /** When each file was last downloaded, for the retry window */
+  last_downloads?: Record<string, string> | null;
   download_limit?: number | null;
   date_expires?: string | null;
   date_last_download?: string | null;

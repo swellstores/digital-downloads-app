@@ -7,7 +7,7 @@ import { loadCatalog } from "./lib/catalog";
 import { accessToken, describeOrder, getOrder, grantsPath, listGrants } from "./lib/grants";
 import { htmlResponse, renderDownloadsPage, renderMessagePage } from "./lib/html";
 import { formInput } from "./lib/http";
-import { destinationFor } from "./lib/delivery";
+import { countDownload, destinationFor } from "./lib/delivery";
 import { isObjectId, safeEqual } from "./lib/tokens";
 import type { Deliverable, Grant, Order } from "./lib/types";
 
@@ -83,7 +83,7 @@ export async function post(req: SwellRequest) {
     );
   }
 
-  await recordDownload(req, grant, deliverable);
+  await countDownload(req, grant, deliverable, "email_page");
 
   return new SwellResponse(undefined, {
     status: 303,
@@ -133,36 +133,5 @@ function invalidLink() {
       "Check that you opened the whole link from your email, or ask the store to resend it.",
     ),
     404,
-  );
-}
-
-async function recordDownload(req: SwellRequest, grant: Grant, deliverable: Deliverable) {
-  await req.swell.put(`${grantsPath(req)}/${grant.id}`, {
-    $inc: { [`download_counts.${deliverable.id}`]: 1 },
-    date_last_download: new Date().toISOString(),
-  });
-
-  // The log isn't needed to redirect, so it's written after responding
-  req.context.waitUntil(
-    req.swell
-      .post(`/apps/${req.appId}/download-events`, {
-        grant_id: grant.id,
-        order_id: grant.order_id,
-        product_id: grant.product_id,
-        deliverable_id: deliverable.id,
-        deliverable_name: deliverable.name,
-        ip: clientIp(req),
-        user_agent: req.headers.get("user-agent")?.slice(0, 500) ?? null,
-      })
-      .catch((err: unknown) => console.error("Could not log download", err)),
-  );
-}
-
-function clientIp(req: SwellRequest): string | null {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    req.headers.get("cf-connecting-ip") ||
-    null
   );
 }

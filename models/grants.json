@@ -75,6 +75,10 @@
       "type": "object",
       "description": "Downloads so far, keyed by deliverable id"
     },
+    "last_downloads": {
+      "type": "object",
+      "description": "When each file was last downloaded, by deliverable id. Downloading the same file again within 30 minutes counts as a retry, not another download"
+    },
     "download_limit": {
       "type": "int",
       "description": "Downloads allowed per deliverable, copied from the product or app settings at purchase. Empty means unlimited"

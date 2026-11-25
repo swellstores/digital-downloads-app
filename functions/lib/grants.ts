@@ -414,6 +414,8 @@ export async function setOrderGrantsStatus(
 export interface DeliverableView {
   id: string;
   name: string;
+  filename: string | null;
+  size: number | null;
   version: string | null;
   source: Deliverable["source"];
   downloads_left: number | null;
@@ -423,6 +425,8 @@ export interface DeliverableView {
 export interface KeyView {
   key: string;
   status: string;
+  tier: string | null;
+  devices: Array<{ instance_id: string; name: string | null }>;
   date_expires: string | null;
   activations_used: number;
   activation_limit: number | null;
@@ -433,6 +437,8 @@ export interface ItemView {
   product_name: string;
   variant_name: string | null;
   denial: Denial | null;
+  /** The product's "How to use this" note for buyers */
+  instructions: string | null;
   deliverables: DeliverableView[];
   license_keys: KeyView[];
 }
@@ -476,10 +482,13 @@ export async function describeGrants(
       product_name: item?.product_name ?? entry?.product.name ?? "Your purchase",
       variant_name: item?.variant?.name ?? null,
       denial: grantDenial(grant, order, now),
+      instructions: entry?.config.instructions ?? null,
       deliverables: deliverablesForVariant(entry?.config.deliverables ?? [], grant.variant_id).map(
         (deliverable) => ({
           id: deliverable.id,
           name: deliverable.name,
+          filename: deliverable.filename ?? null,
+          size: deliverable.size ?? null,
           version: deliverable.version ?? null,
           source: deliverable.source ?? "link",
           downloads_left: downloadsLeft(grant, deliverable.id),
@@ -491,6 +500,11 @@ export async function describeGrants(
         .map((key) => ({
           key: key.key,
           status: key.status,
+          tier: key.tier ?? null,
+          devices: (key.activations ?? []).map((activation) => ({
+            instance_id: activation.instance_id,
+            name: activation.name ?? null,
+          })),
           date_expires: key.date_expires ?? null,
           activations_used: key.activations?.length ?? 0,
           activation_limit: key.activation_limit ?? null,

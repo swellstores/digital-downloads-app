@@ -153,6 +153,10 @@
       ],
       "default": "new_key",
       "description": "new_key: every purchase gets its own key. extend: a customer who buys again keeps their key, valid for another license_valid_days from today or from its expiry, whichever is later"
+    },
+    "instructions": {
+      "type": "string",
+      "description": "How to use this purchase (installing presets, fonts or a plugin). Shown to buyers on their downloads, the thank-you page and in the email"
     }
   }
 }

@@ -3,7 +3,7 @@ import { deliverablesForVariant, digitalConfig } from "./lib/access";
 import { loadCatalog } from "./lib/catalog";
 import { functionsBaseUrl } from "./lib/links";
 import { compareVersions } from "./lib/versions";
-import { findKey, keyActivationLimit, keysPath, keyStatus, normalizeInstance, type KeyStatus } from "./lib/licenses";
+import { addActivation, findKey, keyActivationLimit, keyStatus, normalizeInstance, removeActivation, type KeyStatus } from "./lib/licenses";
 import { countFailure } from "./lib/rate-limit";
 import { makeLinkToken, publicKeys, signAnswer } from "./lib/signing";
 import { isObjectId } from "./lib/tokens";
@@ -278,63 +278,6 @@ async function currentLimit(req: SwellRequest, license: LicenseKey): Promise<num
   }
 
   return keyActivationLimit(digitalConfig(product, req.appId!), license.variant_id, license.seats ?? 1);
-}
-
-/**
- * Adds an activation in one conditional write: it happens only while the key
- * has a free seat and doesn't already hold this instance, so two activations
- * at once can't both take the last seat. Null when the write didn't happen.
- */
-async function addActivation(
-  req: SwellRequest,
-  license: LicenseKey,
-  activation: Activation,
-  limit: number | null,
-): Promise<LicenseKey | null> {
-  await countActivations(req, license);
-
-  return req.swell.put(`${keysPath(req)}/${license.id}`, {
-    $push: { activations: activation },
-    $inc: { activation_count: 1 },
-    where: {
-      "activations.instance_id": { $ne: activation.instance_id },
-      ...(limit ? { activation_count: { $lt: limit } } : {}),
-    },
-  });
-}
-
-/** Removes every activation of the instance, however its address was written. */
-async function removeActivation(req: SwellRequest, license: LicenseKey, instanceId: string): Promise<LicenseKey | null> {
-  await countActivations(req, license);
-
-  let updated: LicenseKey | null = null;
-
-  for (const activation of license.activations ?? []) {
-    if (normalizeInstance(activation.instance_id) !== instanceId) {
-      continue;
-    }
-
-    updated =
-      (await req.swell.put(`${keysPath(req)}/${license.id}`, {
-        $pull: { activations: { instance_id: activation.instance_id } },
-        $inc: { activation_count: -1 },
-        where: { "activations.instance_id": activation.instance_id },
-      })) ?? updated;
-  }
-
-  return updated;
-}
-
-/** Keys saved before activation_count existed get it once, from their activations. */
-async function countActivations(req: SwellRequest, license: LicenseKey): Promise<void> {
-  if (typeof license.activation_count === "number") {
-    return;
-  }
-
-  await req.swell.put(`${keysPath(req)}/${license.id}`, {
-    activation_count: license.activations?.length ?? 0,
-    where: { activation_count: { $exists: false } },
-  });
 }
 
 function describe(license: LicenseKey, status: Status) {

@@ -107,6 +107,8 @@ describe("download clicks", () => {
 
     for (let i = 0; i < 2; i++) {
       expect((await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id })).status).toBe(303);
+      // An hour later each time, so neither is a retry
+      fake.find(PATHS.grants, grant.id)!.last_downloads = { [link.id]: "2020-01-01T00:00:00.000Z" };
     }
 
     const response = await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id });
@@ -114,6 +116,14 @@ describe("download clicks", () => {
     expect(response.status).toBe(403);
     expect(await response.text()).toContain("You&#39;ve used all the downloads for this item.");
     expect(fake.find(PATHS.grants, grant.id)!.download_counts[link.id]).toBe(2);
+  });
+
+  it("doesn't count downloading the same file again within 30 minutes", async () => {
+    const { fake, order, token, grant, link } = setup({ download_limit: 1 });
+
+    expect((await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id })).status).toBe(303);
+    expect((await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id })).status).toBe(303);
+    expect(fake.find(PATHS.grants, grant.id)!.download_counts[link.id]).toBe(1);
   });
 
   it.each([

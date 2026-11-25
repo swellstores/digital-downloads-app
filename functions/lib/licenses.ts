@@ -1,6 +1,6 @@
 import { addDays } from "./access";
 import { isUniqueViolation } from "./errors";
-import type { DigitalConfig, Grant, LicenseKey, Page, Subscription } from "./types";
+import type { Activation, DigitalConfig, Grant, LicenseKey, Page, Subscription } from "./types";
 import { mapLimit } from "./util";
 
 export const DEFAULT_PATTERN = "XXXXX-XXXXX-XXXXX-XXXXX";
@@ -435,3 +435,61 @@ export function normalizeInstance(value: string): string {
     .replace(/\/+$/, "")
     .toLowerCase();
 }
+
+/**
+ * Adds an activation in one conditional write: it happens only while the key
+ * has a free seat and doesn't already hold this instance, so two activations
+ * at once can't both take the last seat. Null when the write didn't happen.
+ */
+export async function addActivation(
+  req: SwellRequest,
+  license: LicenseKey,
+  activation: Activation,
+  limit: number | null,
+): Promise<LicenseKey | null> {
+  await countActivations(req, license);
+
+  return req.swell.put(`${keysPath(req)}/${license.id}`, {
+    $push: { activations: activation },
+    $inc: { activation_count: 1 },
+    where: {
+      "activations.instance_id": { $ne: activation.instance_id },
+      ...(limit ? { activation_count: { $lt: limit } } : {}),
+    },
+  });
+}
+
+/** Removes every activation of the instance, however its address was written. */
+export async function removeActivation(req: SwellRequest, license: LicenseKey, instanceId: string): Promise<LicenseKey | null> {
+  await countActivations(req, license);
+
+  let updated: LicenseKey | null = null;
+
+  for (const activation of license.activations ?? []) {
+    if (normalizeInstance(activation.instance_id) !== instanceId) {
+      continue;
+    }
+
+    updated =
+      (await req.swell.put(`${keysPath(req)}/${license.id}`, {
+        $pull: { activations: { instance_id: activation.instance_id } },
+        $inc: { activation_count: -1 },
+        where: { "activations.instance_id": activation.instance_id },
+      })) ?? updated;
+  }
+
+  return updated;
+}
+
+/** Keys saved before activation_count existed get it once, from their activations. */
+async function countActivations(req: SwellRequest, license: LicenseKey): Promise<void> {
+  if (typeof license.activation_count === "number") {
+    return;
+  }
+
+  await req.swell.put(`${keysPath(req)}/${license.id}`, {
+    activation_count: license.activations?.length ?? 0,
+    where: { activation_count: { $exists: false } },
+  });
+}
+
