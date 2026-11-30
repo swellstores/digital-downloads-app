@@ -1,5 +1,6 @@
 import {
   addDays,
+  consentUntil,
   deliverablesForVariant,
   downloadDenial,
   downloadsLeft,
@@ -12,7 +13,7 @@ import { loadCatalog, type CatalogEntry } from "./catalog";
 import { isUniqueViolation } from "./errors";
 import { adoptKeys, issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
 import { downloadsUrl, functionsBaseUrl } from "./links";
-import { getSettings } from "./settings";
+import { getSettings, type DeliverySettings } from "./settings";
 import { randomToken } from "./tokens";
 import { mapLimit } from "./util";
 import type {
@@ -239,7 +240,7 @@ export async function grantOrder(
       token,
       { access_status: accessStatus, keys_missing: keysMissing || null },
       settings.id,
-      notify ? { grants, catalog } : undefined,
+      notify ? { grants, catalog, delivery: settings.delivery } : undefined,
     ),
     ...[...poolUse].map(([poolKey, use]) => {
       const [productId, variantId] = poolKey.split("|");
@@ -343,7 +344,7 @@ export async function writeOrderAccess(
   token: string,
   values: Partial<OrderAppValues>,
   appObjectId?: string | null,
-  email?: { grants: Grant[]; catalog: Map<string, CatalogEntry> },
+  email?: { grants: Grant[]; catalog: Map<string, CatalogEntry>; delivery?: DeliverySettings },
 ): Promise<OrderAppValues> {
   const current = orderAccess(req, order);
   const now = new Date().toISOString();
@@ -357,7 +358,7 @@ export async function writeOrderAccess(
   };
 
   const $notify = email
-    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog)
+    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog, email.delivery)
     : undefined;
 
   await req.swell.put(`/orders/${order.id}`, {
@@ -374,8 +375,16 @@ async function downloadsNotification(
   downloadsUrl: string,
   grants: Grant[],
   catalog: Map<string, CatalogEntry>,
+  delivery?: DeliverySettings,
 ) {
-  const items = await describeGrants(req, grants, new Map([[order.id, order]]), catalog);
+  // As the buyer sees it: a purchase waiting for their agreement comes without its keys
+  const items = await describeGrants(
+    req,
+    grants,
+    new Map([[order.id, order]]),
+    catalog,
+    delivery ?? (await getSettings(req)).delivery,
+  );
 
   return {
     id: `${req.appId}.downloads-ready`,
@@ -388,6 +397,7 @@ async function downloadsNotification(
           variant_name: item.variant_name,
           deliverables: item.deliverables.map(({ name, version }) => ({ name, version })),
           license_keys: item.license_keys.map(({ key }) => key),
+          consent_needed: Boolean(item.consent_until),
         })),
     },
   };
@@ -424,6 +434,24 @@ export async function setOrderGrantsStatus(
   return grants;
 }
 
+/**
+ * The buyer agreed to immediate access for an order: kept on each of its purchases that doesn't have it yet, with
+ * where they agreed (account, confirmation or email_page). `grants`: the order's, when already read.
+ */
+export async function recordConsent(req: SwellRequest, orderId: string, place: string, grants?: Grant[]): Promise<void> {
+  const now = new Date().toISOString();
+  const waiting = (grants ?? (await listGrants(req, { order_id: orderId }))).filter((grant) => !grant.date_consent);
+
+  await Promise.all(
+    waiting.map((grant) => req.swell.put(`${grantsPath(req)}/${grant.id}`, { date_consent: now, consent_place: place })),
+  );
+
+  for (const grant of waiting) {
+    grant.date_consent = now;
+    grant.consent_place = place;
+  }
+}
+
 export interface DeliverableView {
   id: string;
   name: string;
@@ -450,6 +478,11 @@ export interface ItemView {
   product_name: string;
   variant_name: string | null;
   denial: Denial | null;
+  /**
+   * The buyer must agree to immediate access first (access.ts consentUntil): the day it unlocks by itself. The
+   * item then comes without its license keys.
+   */
+  consent_until: string | null;
   /** The product's "How to use this" note for buyers */
   instructions: string | null;
   deliverables: DeliverableView[];
@@ -469,6 +502,9 @@ export async function describeGrants(
   grants: Grant[],
   orders: Map<string, Order>,
   knownCatalog?: Map<string, CatalogEntry>,
+  // For a buyer's own view: the store's delivery settings, so a purchase waiting for the buyer's agreement is
+  // marked and its keys held back. The dashboard's views leave it out and see everything.
+  buyer?: Pick<DeliverySettings, "eu_consent">,
 ): Promise<ItemView[]> {
   if (grants.length === 0) {
     return [];
@@ -489,12 +525,14 @@ export async function describeGrants(
     const entry = catalog.get(grant.product_id);
     const order: Order = orders.get(grant.order_id) ?? { id: grant.order_id };
     const item = order.items?.find((orderItem) => orderItem.id === grant.item_id);
+    const consent = consentUntil(buyer, grant, order, now);
 
     return {
       grant,
       product_name: item?.product_name ?? entry?.product.name ?? "Your purchase",
       variant_name: item?.variant?.name ?? null,
       denial: grantDenial(grant, order, now),
+      consent_until: consent,
       instructions: entry?.config.instructions ?? null,
       deliverables: deliverablesForVariant(entry?.config.deliverables ?? [], grant.variant_id).map(
         (deliverable) => ({
@@ -509,7 +547,7 @@ export async function describeGrants(
         }),
       ),
       license_keys: keys
-        .filter((key) => key.grant_id === grant.id)
+        .filter((key) => !consent && key.grant_id === grant.id)
         .map((key) => ({
           key: key.key,
           status: key.status,

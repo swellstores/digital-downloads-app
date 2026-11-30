@@ -79,6 +79,8 @@ export interface Order {
   canceled?: boolean;
   refunded?: boolean;
   date_created?: string;
+  billing?: { country?: string | null } | null;
+  shipping?: { country?: string | null } | null;
   account?: { email?: string; first_name?: string; name?: string } | null;
   $app?: Record<string, any>;
 }
@@ -113,6 +115,9 @@ export interface Grant {
   download_limit?: number | null;
   date_expires?: string | null;
   date_last_download?: string | null;
+  /** When the buyer agreed to immediate access, giving up their right to cancel, and where */
+  date_consent?: string | null;
+  consent_place?: string | null;
   date_created?: string;
 }
 

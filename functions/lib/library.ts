@@ -1,5 +1,6 @@
 import { DENIAL_MESSAGES } from "./access";
 import { describeGrants, listGrants, type ItemView } from "./grants";
+import { getSettings, type DeliverySettings } from "./settings";
 import type { Grant, Order, Page } from "./types";
 
 /**
@@ -50,6 +51,12 @@ export interface LibraryProduct {
   status: string;
   status_text: string | null;
   date_expires: string | null;
+  /**
+   * With status "consent": the buyer must agree to immediate access first (the agree action, with consent_order;
+   * on the thank-you page, order_agree). The day it unlocks by itself, and the order to agree for.
+   */
+  consent_until: string | null;
+  consent_order: string | null;
   instructions: string | null;
   orders: Array<{ number: string | null; date: string | null }>;
   files: LibraryFile[];
@@ -99,7 +106,7 @@ function fileType(name?: string | null): string | null {
  * active purchase is the one shown.
  */
 function rank(item: ItemView): number {
-  return item.denial === null ? 0 : item.denial === "limit" ? 1 : 2;
+  return item.denial === null ? (item.consent_until ? 1 : 0) : item.denial === "limit" ? 1 : 2;
 }
 
 export async function buildLibrary(
@@ -107,7 +114,10 @@ export async function buildLibrary(
   accountId: string,
   options: { orderNumber?: string | null } = {},
 ): Promise<Library> {
-  const grants = await listGrants(req, { account_id: accountId }, MAX_GRANTS, "date_created desc");
+  const [grants, settings] = await Promise.all([
+    listGrants(req, { account_id: accountId }, MAX_GRANTS, "date_created desc"),
+    getSettings(req),
+  ]);
 
   if (grants.length === 0) {
     return { products: [], guest_orders: [], more: false };
@@ -117,7 +127,7 @@ export async function buildLibrary(
   const page: Page<Order & { guest?: boolean; migrated?: boolean }> | null = await req.swell.get("/orders", {
     where: { id: { $in: orderIds } },
     limit: orderIds.length,
-    fields: "id,number,date_created,account_id,guest,migrated,canceled,refunded,items",
+    fields: "id,number,date_created,account_id,guest,migrated,canceled,refunded,items,billing,shipping",
   });
 
   // The order's own account now, not the copy on the grant: an order moved to
@@ -140,7 +150,7 @@ export async function buildLibrary(
     return order && !isGuest(order) && (!options.orderNumber || order.number === options.orderNumber);
   });
 
-  const items = await describeGrants(req, shown, orders);
+  const items = await describeGrants(req, shown, orders, undefined, settings.delivery);
 
   return { ...groupProducts(items, orders), guest_orders: guestOrders.slice(0, 20) };
 }
@@ -151,10 +161,15 @@ export async function buildLibrary(
  * in or not, so a guest order's files and keys show here too; the caller
  * decides how long that lasts.
  */
-export async function buildOrderProducts(req: SwellRequest, order: Order): Promise<Pick<Library, "products" | "more">> {
+export async function buildOrderProducts(
+  req: SwellRequest,
+  order: Order,
+  delivery: DeliverySettings,
+): Promise<Pick<Library, "products" | "more">> {
   const orders = new Map([[order.id, order]]);
+  const grants = await listGrants(req, { order_id: order.id });
 
-  return groupProducts(await describeGrants(req, await listGrants(req, { order_id: order.id }), orders), orders);
+  return groupProducts(await describeGrants(req, grants, orders, undefined, delivery), orders);
 }
 
 /** Each product once, however many times it was bought, as much as fits. */
@@ -196,9 +211,11 @@ function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, 
     variant_id: grant.variant_id ?? null,
     name: best.product_name,
     variant: best.variant_name,
-    status: best.denial ?? "active",
+    status: best.denial ?? (best.consent_until ? "consent" : "active"),
     status_text: best.denial ? DENIAL_MESSAGES[best.denial] : null,
     date_expires: grant.date_expires ?? null,
+    consent_until: best.denial ? null : best.consent_until,
+    consent_order: best.denial || !best.consent_until ? null : orders.get(grant.order_id)?.number ?? null,
     instructions: best.instructions ?? null,
     orders: group.map((item) => {
       const order = orders.get(item.grant.order_id);
@@ -218,7 +235,8 @@ function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, 
             size: deliverable.size ?? null,
             downloads_left: deliverable.downloads_left,
             viewable: Boolean(type && VIEWABLE.has(type)),
-            status: deliverable.denial ?? "active",
+            // Named while the buyer hasn't agreed yet, but not downloadable
+            status: deliverable.denial ?? (best.consent_until ? "consent" : "active"),
           };
         }),
     // Every purchase's keys: buying again may have added one

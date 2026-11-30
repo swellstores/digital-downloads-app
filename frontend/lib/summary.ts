@@ -38,6 +38,8 @@ export interface AccessSummary {
   date_expires: string | null;
   // The last download of any of its files. Purchases from before the app kept a date per file have only this
   date_last_download: string | null;
+  // When the buyer agreed to immediate access (EU, EEA and UK orders, with the delivery setting on)
+  date_consent: string | null;
   files: FileSummary[];
   keys: KeySummary[];
 }
@@ -78,6 +80,7 @@ function summarize(item: ItemView, order?: Order): AccessSummary {
     status: item.denial ?? "active",
     date_expires: grant.date_expires ?? null,
     date_last_download: grant.date_last_download ?? null,
+    date_consent: grant.date_consent ?? null,
     files: item.deliverables.map((file) => ({
       id: file.id,
       name: file.name,

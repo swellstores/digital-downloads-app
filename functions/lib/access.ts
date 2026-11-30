@@ -1,3 +1,4 @@
+import type { DeliverySettings } from "./settings";
 import type { Deliverable, DigitalConfig, Grant, Order, Product } from "./types";
 
 export type Denial =
@@ -98,6 +99,37 @@ export function grantDenial(
 
   return null;
 }
+
+// Buyers in these countries may cancel a distance purchase within 14 days, unless they agreed to get digital
+// content right away and acknowledged that this ends that right: the EU, the EEA and the UK
+export const WITHDRAWAL_DAYS = 14;
+const WITHDRAWAL_COUNTRIES = new Set(
+  "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB".split(" "),
+);
+
+/**
+ * When the buyer must agree to immediate access before this purchase's first download or license key: the day
+ * the 14 days are over, when it unlocks by itself. Null when nothing is asked: the store hasn't turned this on,
+ * the order isn't from one of those countries, the buyer already agreed, or they already downloaded (a purchase
+ * from before the store turned this on).
+ */
+export function consentUntil(
+  settings: Pick<DeliverySettings, "eu_consent"> | null | undefined,
+  grant: Pick<Grant, "date_consent" | "date_last_download">,
+  order: Pick<Order, "billing" | "shipping" | "date_created">,
+  now = new Date(),
+): string | null {
+  if (!settings?.eu_consent || grant.date_consent || grant.date_last_download || !order.date_created) {
+    return null;
+  }
+
+  const country = (order.billing?.country ?? order.shipping?.country ?? "").toUpperCase();
+  const until = new Date(new Date(order.date_created).getTime() + WITHDRAWAL_DAYS * DAY_MS);
+
+  return WITHDRAWAL_COUNTRIES.has(country) && until > now ? until.toISOString() : null;
+}
+
+export const CONSENT_NEEDED = "Agree to immediate access first, on your downloads page.";
 
 /** Downloads left for one deliverable, or null when unlimited. */
 export function downloadsLeft(grant: Grant, deliverableId: string): number | null {

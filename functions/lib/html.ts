@@ -28,6 +28,7 @@ h2{font-size:18px;margin:0}
 .meta{color:var(--muted);font-size:14px;margin:4px 0 0}
 .notice{background:var(--notice);color:var(--notice-text);border-radius:8px;padding:10px 12px;margin:12px 0 16px;font-size:15px}
 .notice.ok{background:var(--ok);color:var(--ok-text)}
+.consent p{margin:8px 0 14px}.consent .meta{margin:12px 0 0}
 .how{margin:14px 0 0;padding:12px 14px;border-radius:8px;background:var(--bg);font-size:15px}
 .how>:first-child{margin-top:0}.how>:last-child{margin-bottom:0}
 ul{list-style:none;margin:16px 0 0;padding:0}
@@ -133,7 +134,9 @@ function renderItem(page: DownloadsPage, item: ItemView): string {
       // keyboard and screen reader users would never learn why
       const control = deliverable.denial
         ? `<span class="ended">${deliverable.denial === "limit" ? "No downloads left" : "Not available"}</span>`
-        : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="product" value="${escapeHtml(grant.product_id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${verb}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
+        : item.consent_until
+          ? `<span class="ended">Ready when you agree</span>`
+          : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="product" value="${escapeHtml(grant.product_id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${verb}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
 
       return `<li><div><span class="name">${escapeHtml(deliverable.name)}</span>${facts ? `<span class="facts">${escapeHtml(facts)}</span>` : ""}</div>${control}</li>`;
     })
@@ -169,13 +172,19 @@ export function renderDownloadsPage(page: DownloadsPage): string {
   const title = page.orderNumber ? `Downloads for order ${page.orderNumber}` : "Your downloads";
   // Announced when the page loads after a button press
   const notice = page.notice ? `<p class="notice${page.noticeOk ? " ok" : ""}" role="${page.noticeOk ? "status" : "alert"}">${escapeHtml(page.notice)}</p>` : "";
+  // Buyers in the EU, the EEA and the UK agree to immediate access before their first download: one answer for
+  // the whole order, asked above its items
+  const waiting = page.items.find((item) => !item.denial && item.consent_until);
+  const consent = waiting
+    ? `<section class="item consent" aria-labelledby="consent-title"><h2 id="consent-title">Before you download</h2><p>You can cancel this purchase within 14 days of buying it. To get your downloads now, you ask us to deliver them right away and accept that you can then no longer cancel for a refund.</p><form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="agree" value="1"><button type="submit">I agree, show my downloads</button></form><p class="meta">Not sure yet? Your downloads unlock by themselves on ${escapeHtml(formatDate(waiting.consent_until!))}.</p></section>`
+    : "";
   const items = page.items.length
     ? page.items.map((item) => renderItem(page, item)).join("")
     : `<p class="sub">There's nothing to download for this order yet. If you just paid, give it a minute and reload this page.</p>`;
 
   return layout(
     title,
-    `<h1>${escapeHtml(title)}</h1><p class="sub">This link is only for you. Keep the email it came in so you can come back.</p>${notice}${items}`,
+    `<h1>${escapeHtml(title)}</h1><p class="sub">This link is only for you. Keep the email it came in so you can come back.</p>${notice}${consent}${items}`,
   );
 }
 

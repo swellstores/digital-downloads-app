@@ -58,6 +58,8 @@
 							"status": "active",
 							"status_text": null,
 							"date_expires": null,
+							"consent_until": null,
+							"consent_order": null,
 							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
 							"orders": [
 								{
@@ -101,6 +103,8 @@
 							"status": "active",
 							"status_text": null,
 							"date_expires": "2027-11-02T15:04:00.000Z",
+							"consent_until": null,
+							"consent_order": null,
 							"instructions": null,
 							"orders": [
 								{
@@ -171,6 +175,8 @@
 							"status": "active",
 							"status_text": null,
 							"date_expires": null,
+							"consent_until": null,
+							"consent_order": null,
 							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
 							"orders": [
 								{
@@ -378,6 +384,43 @@
 				"effects": [
 					"redirect",
 					"message"
+				]
+			},
+			{
+				"id": "agree",
+				"label": "Agree to immediate access",
+				"description": "For orders from the EU, the EEA and the UK when the store asks: the buyer agrees to get their downloads right away, which ends their 14-day right to cancel. Shown for a product whose status is consent, with its consent_order.",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "order",
+						"type": "hidden",
+						"required": true,
+						"max": 40
+					}
+				],
+				"effects": [
+					"message",
+					"reload"
+				]
+			},
+			{
+				"id": "order_agree",
+				"label": "Agree to immediate access on the thank-you page",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					}
+				],
+				"effects": [
+					"message",
+					"reload"
 				]
 			}
 		],

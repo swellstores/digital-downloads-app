@@ -160,14 +160,17 @@ export interface AccessItem {
   status: string;
   date_expires: string | null;
   date_last_download: string | null;
+  date_consent?: string | null;
   files: { id: string; name: string; kind: "file" | "link"; version: string | null; downloads_used: number; downloads_left: number | null; date_last_download: string | null }[];
   keys: { key: string; status: string; devices_used: number; device_limit: number | null }[];
 }
 
 // "Access until Dec 3, 2026", or when it ended
 export function accessEnd(item: AccessItem) {
-  if (!item.date_expires) return "No end date";
-  return `${new Date(item.date_expires) <= new Date() ? "Access ended" : "Access until"} ${formatDate(item.date_expires)}`;
+  // Kept for a dispute: the buyer asked for immediate access and gave up their 14-day right to cancel
+  const agreed = item.date_consent ? ` · Agreed to immediate access ${formatDate(item.date_consent)}` : "";
+  if (!item.date_expires) return `No end date${agreed}`;
+  return `${new Date(item.date_expires) <= new Date() ? "Access ended" : "Access until"} ${formatDate(item.date_expires)}${agreed}`;
 }
 
 // An item's license keys, each with the devices it is active on

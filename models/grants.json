@@ -90,6 +90,15 @@
     "date_last_download": {
       "type": "date"
     },
+    "date_consent": {
+      "type": "date",
+      "description": "When the buyer agreed to immediate access, giving up their 14-day right to cancel (EU, EEA and UK orders, with the delivery setting on)"
+    },
+    "consent_place": {
+      "type": "string",
+      "enum": ["account", "confirmation", "email_page"],
+      "description": "Where the buyer agreed"
+    },
     "date_update_notified": {
       "type": "date",
       "description": "When the buyer was last emailed about a product update"

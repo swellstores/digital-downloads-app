@@ -1,9 +1,9 @@
-import { DENIAL_MESSAGES, deliverablesForVariant, downloadDenial } from "./access";
+import { CONSENT_NEEDED, DENIAL_MESSAGES, consentUntil, deliverablesForVariant, downloadDenial } from "./access";
 import { loadCatalog } from "./catalog";
 import { countDownload, destinationFor } from "./delivery";
-import { accessToken, describeGrants, getOrder, listGrants } from "./grants";
+import { accessToken, describeGrants, getOrder, listGrants, recordConsent } from "./grants";
 import { renderDownloadsPage, renderMessagePage } from "./html";
-import { getSettings } from "./settings";
+import { getSettings, type DeliverySettings } from "./settings";
 import { isObjectId, safeEqual } from "./tokens";
 import type { Grant, Order } from "./types";
 
@@ -43,10 +43,20 @@ async function authorize(req: SwellRequest, input: Record<string, any>): Promise
   return order && expected && safeEqual(token, expected) ? { order, grants } : null;
 }
 
-async function orderPage(req: SwellRequest, order: Order, grants: Grant[], token: string, notice: string | null = null, status = 200) {
-  const items = await describeGrants(req, grants, new Map([[order.id, order]]));
+async function orderPage(
+  req: SwellRequest,
+  order: Order,
+  grants: Grant[],
+  token: string,
+  options: { notice?: string; ok?: boolean; status?: number; delivery?: DeliverySettings } = {},
+) {
+  const delivery = options.delivery ?? (await getSettings(req)).delivery;
+  const items = await describeGrants(req, grants, new Map([[order.id, order]]), undefined, delivery);
 
-  return page(renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice }), status);
+  return page(
+    renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice: options.notice ?? null, noticeOk: options.ok }),
+    options.status ?? 200,
+  );
 }
 
 /** Opening the page. Viewing never counts as a download. */
@@ -75,7 +85,14 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
 
   const { order, grants } = found;
   const token = input.token;
-  const again = (notice: string, status: number) => orderPage(req, order, grants, token, notice, status);
+  const again = (notice: string, status: number) => orderPage(req, order, grants, token, { notice, status, delivery: settings.delivery });
+
+  // "Agree and show my downloads"
+  if (input.agree) {
+    await recordConsent(req, order.id, "email_page", grants);
+    return orderPage(req, order, grants, token, { notice: "Thanks. Your downloads are ready.", ok: true, delivery: settings.delivery });
+  }
+
   const grant = grants.find((candidate) => candidate.id === input.grant);
 
   if (!grant || !isObjectId(input.deliverable)) {
@@ -95,6 +112,10 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
 
   if (denial) {
     return again(DENIAL_MESSAGES[denial], 403);
+  }
+
+  if (consentUntil(settings.delivery, grant, order)) {
+    return again(CONSENT_NEEDED, 403);
   }
 
   const destination = await destinationFor(req, deliverable, { storage: settings.storage });

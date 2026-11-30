@@ -1,11 +1,12 @@
-import { deliverablesForVariant, downloadDenial, DENIAL_MESSAGES, isDigital } from "./lib/access";
+import { CONSENT_NEEDED, consentUntil, deliverablesForVariant, downloadDenial, DENIAL_MESSAGES, isDigital } from "./lib/access";
 import { loadCatalog } from "./lib/catalog";
 import { countDownload } from "./lib/delivery";
 import { isUniqueViolation } from "./lib/errors";
 import { formInput } from "./lib/http";
-import { deliveryLines, getOrder, grantOrder, grantsPath, listGrants } from "./lib/grants";
+import { deliveryLines, getOrder, grantOrder, grantsPath, listGrants, recordConsent } from "./lib/grants";
 import { buildLibrary, buildOrderProducts } from "./lib/library";
 import { findKey, normalizeInstance, removeActivation } from "./lib/licenses";
+import { getSettings, type DeliverySettings } from "./lib/settings";
 import { makeLinkToken } from "./lib/signing";
 import { isObjectId, randomToken } from "./lib/tokens";
 import type { Grant, Order, Page } from "./lib/types";
@@ -76,6 +77,10 @@ export async function post(req: SwellRequest) {
     case "order_download":
     case "order_view":
       return orderDownload(req, input, body.id === "order_view");
+    case "agree":
+      return agree(req, accountId, input);
+    case "order_agree":
+      return orderAgree(req, input);
     case "remove_device":
       return removeDevice(req, accountId, input);
     case "resend_email":
@@ -117,14 +122,18 @@ async function download(
     return error("That download wasn't found.");
   }
 
-  // The order and the product's files, read together
-  const [order, catalog] = await Promise.all([ownOrder(req, accountId, grant.order_id), loadCatalog(req, [grant.product_id])]);
+  // The order, the product's files and the store's settings, read together
+  const [order, catalog, settings] = await Promise.all([
+    ownOrder(req, accountId, grant.order_id),
+    loadCatalog(req, [grant.product_id]),
+    getSettings(req),
+  ]);
 
   if (!order) {
     return error("That download wasn't found.");
   }
 
-  return sendFile(req, grant, order, catalog, input.file, { accountId, view, place: "account" });
+  return sendFile(req, grant, order, catalog, input.file, { accountId, view, place: "account", delivery: settings.delivery });
 }
 
 /** Checks one file of a grant, counts the download and answers with a one-time ticket to it. */
@@ -134,8 +143,12 @@ async function sendFile(
   order: Order,
   catalog: Awaited<ReturnType<typeof loadCatalog>>,
   fileId: string,
-  options: { accountId: string | null; view: boolean; place: "account" | "confirmation" },
+  options: { accountId: string | null; view: boolean; place: "account" | "confirmation"; delivery: DeliverySettings },
 ): Promise<ActionResult> {
+  if (consentUntil(options.delivery, grant, order)) {
+    return error(CONSENT_NEEDED);
+  }
+
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
     (candidate) => candidate.id === fileId,
   );
@@ -226,7 +239,7 @@ async function orderPage(req: SwellRequest, checkout: unknown) {
     return { state: "closed", order: about, products: [], more: false };
   }
 
-  const library = await buildOrderProducts(req, order);
+  const library = await buildOrderProducts(req, order, (await getSettings(req)).delivery);
 
   if (library.products.length > 0) {
     return { state: "ready", order: about, ...library };
@@ -259,11 +272,53 @@ async function orderDownload(req: SwellRequest, input: Record<string, any>, view
     return error("That download wasn't found.");
   }
 
-  return sendFile(req, grant, order, await loadCatalog(req, [grant.product_id]), input.file, {
+  const [catalog, settings] = await Promise.all([loadCatalog(req, [grant.product_id]), getSettings(req)]);
+
+  return sendFile(req, grant, order, catalog, input.file, {
     accountId: null,
     view,
     place: "confirmation",
+    delivery: settings.delivery,
   });
+}
+
+const AGREED: ActionResult = { message: { text: "Thanks. Your downloads are ready.", tone: "success" }, reload: true };
+
+/**
+ * "Agree and show my downloads": the buyer of an order from the EU, the EEA or the UK asks for immediate access
+ * and accepts that this ends their 14-day right to cancel. Kept on each of the order's purchases, with where.
+ */
+async function agree(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
+  if (!accountId) {
+    return error("Sign in to see your downloads.");
+  }
+
+  const number = typeof input.order === "string" ? input.order.slice(0, 40) : "";
+  const page: Page<Order & { guest?: boolean; migrated?: boolean }> | null = number
+    ? await req.swell.get("/orders", { where: { number, account_id: accountId }, limit: 1 })
+    : null;
+  const order = page?.results?.[0];
+
+  // Only an order placed while signed in to this account, as everywhere else here
+  if (!order || order.guest || order.migrated) {
+    return error("That order wasn't found.");
+  }
+
+  await recordConsent(req, order.id, "account");
+
+  return AGREED;
+}
+
+async function orderAgree(req: SwellRequest, input: Record<string, any>): Promise<ActionResult> {
+  const { order } = await orderOfCheckout(req, input.checkout);
+
+  if (!order || !orderPageOpen(order)) {
+    return error("This page no longer shows downloads. Use the link in your email, or sign in to your account.");
+  }
+
+  await recordConsent(req, order.id, "confirmation");
+
+  return AGREED;
 }
 
 async function removeDevice(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {

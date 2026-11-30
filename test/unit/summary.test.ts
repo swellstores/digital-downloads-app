@@ -46,6 +46,7 @@ describe("orderSummary", () => {
         status: "active",
         date_expires: expires,
         date_last_download: lastDownload,
+        date_consent: null,
         files: [
           { id: plugin.id, name: "Plugin", kind: "file", version: "3.4.0", downloads_used: 2, downloads_left: 3, date_last_download: lastDownload },
           { id: docs.id, name: "Docs", kind: "link", version: null, downloads_used: 0, downloads_left: 5, date_last_download: null },

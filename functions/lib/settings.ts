@@ -3,6 +3,8 @@ import type { StorageSettings } from "./s3";
 export interface DeliverySettings {
   download_limit?: number | null;
   access_days?: number | null;
+  /** Buyers in the EU, EEA and UK agree to immediate access before their first download */
+  eu_consent?: boolean | null;
 }
 
 export interface LicenseSettings {
