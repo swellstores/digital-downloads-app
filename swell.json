@@ -38,6 +38,48 @@
 		}
 	],
 	"storefront": {
+		"embeds": {
+			"version": 1,
+			"blocks": [
+				{
+					"id": "downloads",
+					"label": "Your downloads",
+					"description": "The customer's files, links and license keys, with Download buttons. On the account page it lists every purchase; on an order's page, that order's.",
+					"icon": "download",
+					"pages": [
+						"account"
+					],
+					"props": [
+						{
+							"id": "heading",
+							"type": "text",
+							"label": "Heading",
+							"description": "Leave empty for the heading in Storefront text"
+						}
+					]
+				},
+				{
+					"id": "find_downloads",
+					"label": "Find your downloads",
+					"description": "For shoppers who bought without an account: they enter their email address and get links to their downloads by email.",
+					"icon": "mail",
+					"pages": [
+						"content",
+						"account"
+					],
+					"props": [
+						{
+							"id": "heading",
+							"type": "text",
+							"label": "Heading",
+							"description": "Leave empty for the heading in Storefront text"
+						}
+					]
+				}
+			],
+			"script": "frontend://embed.js?v=1",
+			"integrity": "auto"
+		},
 		"data": [
 			{
 				"id": "downloads",
