@@ -171,7 +171,8 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
   };
 
   const split = (url: string): [string, string | null] => {
-    const match = url.match(/^(.*)\/([0-9a-f]{24})$/i);
+    // Record ids are ObjectIds, except storefronts' short ids
+    const match = url.match(/^(.*)\/([0-9a-f]{24})$/i) ?? url.match(/^(\/:storefronts)\/([A-Za-z0-9]{1,40})$/);
     return match ? [match[1], match[2]] : [url, null];
   };
 

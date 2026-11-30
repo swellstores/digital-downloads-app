@@ -1,5 +1,5 @@
 import { accessToken, grantsPath, listGrants } from "./lib/grants";
-import { downloadsUrl as buildDownloadsUrl, functionsBaseUrl } from "./lib/links";
+import { downloadsBase, downloadsUrl as buildDownloadsUrl } from "./lib/links";
 import type { Order, Page, Product } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -71,7 +71,13 @@ export default async function (req: SwellRequest) {
 
   const ordersById = new Map((orders?.results ?? []).map((order) => [order.id, order]));
   const emailed = new Set<string>();
-  const linkBase = await functionsBaseUrl(req);
+  // Each order's link opens on the storefront it was bought in: one read per storefront
+  const bases = new Map<string, Promise<string>>();
+  const linkBase = (order?: Order) => {
+    const key = order?.storefront_id ?? "";
+    if (!bases.has(key)) bases.set(key, downloadsBase(req, order?.storefront_id));
+    return bases.get(key)!;
+  };
   const now = new Date().toISOString();
   let lastGrantId = job.last_grant_id ?? null;
   let processed = 0;
@@ -82,8 +88,9 @@ export default async function (req: SwellRequest) {
 
     await Promise.all(
       chunk.map(async (grant) => {
-        const token = accessToken(req, ordersById.get(grant.order_id) ?? null, [grant]);
-        const downloadsUrl = token ? buildDownloadsUrl(linkBase, grant.order_id, token) : null;
+        const order = ordersById.get(grant.order_id);
+        const token = accessToken(req, order ?? null, [grant]);
+        const downloadsUrl = token ? buildDownloadsUrl(await linkBase(order), grant.order_id, token) : null;
 
         // One email per order, even when it has several items of the product
         const email = Boolean(downloadsUrl) && !emailed.has(grant.order_id);

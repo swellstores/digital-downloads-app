@@ -79,6 +79,8 @@ export interface Order {
   canceled?: boolean;
   refunded?: boolean;
   date_created?: string;
+  /** The storefront the order was placed in, when it came from one */
+  storefront_id?: string | null;
   billing?: { country?: string | null } | null;
   shipping?: { country?: string | null } | null;
   account?: { email?: string; first_name?: string; name?: string } | null;

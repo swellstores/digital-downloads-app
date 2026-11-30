@@ -12,7 +12,7 @@ import {
 import { loadCatalog, type CatalogEntry } from "./catalog";
 import { isUniqueViolation } from "./errors";
 import { adoptKeys, issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
-import { downloadsUrl, functionsBaseUrl } from "./links";
+import { downloadsBase, downloadsUrl } from "./links";
 import { getSettings, type DeliverySettings } from "./settings";
 import { randomToken } from "./tokens";
 import { mapLimit } from "./util";
@@ -67,11 +67,11 @@ export function accessToken(req: SwellRequest, order: Order | null, grants: Gran
 /** The order's downloads page, built from the token so it doesn't depend on the order's copy. */
 export async function orderDownloadsUrl(
   req: SwellRequest,
-  orderId: string,
+  order: Pick<Order, "id" | "storefront_id">,
   token: string,
   appObjectId?: string | null,
 ): Promise<string> {
-  return downloadsUrl(await functionsBaseUrl(req, appObjectId), orderId, token);
+  return downloadsUrl(await downloadsBase(req, order.storefront_id, appObjectId), order.id, token);
 }
 
 export interface GrantResult {
@@ -351,7 +351,7 @@ export async function writeOrderAccess(
 
   const next: OrderAppValues = {
     access_token: token,
-    downloads_url: await orderDownloadsUrl(req, order.id, token, appObjectId),
+    downloads_url: await orderDownloadsUrl(req, order, token, appObjectId),
     date_granted: current.date_granted ?? now,
     ...values,
     ...(email ? { date_notified: now } : {}),
