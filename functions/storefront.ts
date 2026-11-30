@@ -1,10 +1,10 @@
-import { deliverablesForVariant, downloadDenial, DENIAL_MESSAGES } from "./lib/access";
+import { deliverablesForVariant, downloadDenial, DENIAL_MESSAGES, isDigital } from "./lib/access";
 import { loadCatalog } from "./lib/catalog";
 import { countDownload } from "./lib/delivery";
 import { isUniqueViolation } from "./lib/errors";
 import { formInput } from "./lib/http";
-import { getOrder, grantOrder, grantsPath, listGrants } from "./lib/grants";
-import { buildLibrary } from "./lib/library";
+import { deliveryLines, getOrder, grantOrder, grantsPath, listGrants } from "./lib/grants";
+import { buildLibrary, buildOrderProducts } from "./lib/library";
 import { findKey, normalizeInstance, removeActivation } from "./lib/licenses";
 import { makeLinkToken } from "./lib/signing";
 import { isObjectId, randomToken } from "./lib/tokens";
@@ -31,6 +31,10 @@ const TICKET_SECONDS = 60;
 const RESEND_WINDOW_MS = 10 * 60_000;
 const FIND_WINDOW_MS = 15 * 60_000;
 const FIND_MAX_ORDERS = 5;
+// How long the thank-you page shows an order's files and keys. Its address is all it takes to open it, so after
+// this the buyer uses the emailed link or their account.
+const ORDER_PAGE_MS = 24 * 3600_000;
+const CHECKOUT_ID = /^[a-f0-9]{32}$/;
 
 const FIND_ANSWER =
   "If we found purchases for that email address, we've sent links to it. Check your inbox and spam folder in a few minutes.";
@@ -57,6 +61,10 @@ export async function post(req: SwellRequest) {
     });
   }
 
+  if (body.kind === "data" && body.id === "order") {
+    return orderPage(req, body.page?.params?.checkout);
+  }
+
   if (body.kind !== "action") {
     throw new SwellError("Unknown request", { status: 400 });
   }
@@ -65,6 +73,9 @@ export async function post(req: SwellRequest) {
     case "download":
     case "view":
       return download(req, accountId, input, body.id === "view");
+    case "order_download":
+    case "order_view":
+      return orderDownload(req, input, body.id === "order_view");
     case "remove_device":
       return removeDevice(req, accountId, input);
     case "resend_email":
@@ -113,8 +124,20 @@ async function download(
     return error("That download wasn't found.");
   }
 
+  return sendFile(req, grant, order, catalog, input.file, { accountId, view, place: "account" });
+}
+
+/** Checks one file of a grant, counts the download and answers with a one-time ticket to it. */
+async function sendFile(
+  req: SwellRequest,
+  grant: Grant,
+  order: Order,
+  catalog: Awaited<ReturnType<typeof loadCatalog>>,
+  fileId: string,
+  options: { accountId: string | null; view: boolean; place: "account" | "confirmation" },
+): Promise<ActionResult> {
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
-    (candidate) => candidate.id === input.file,
+    (candidate) => candidate.id === fileId,
   );
 
   if (!deliverable) {
@@ -131,16 +154,116 @@ async function download(
   const [ticket] = await Promise.all([
     makeLinkToken(
       req,
-      // The order and product ride along so the file route can read everything it needs at once
-      { g: grant.id, d: deliverable.id, o: grant.order_id, p: grant.product_id, a: accountId, v: view ? 1 : 0, u: randomToken(12) },
+      // The order and product ride along so the file route can read everything it needs at once. A ticket from the
+      // account is the signed-in buyer's only; one from the thank-you page names no account.
+      {
+        g: grant.id,
+        d: deliverable.id,
+        o: grant.order_id,
+        p: grant.product_id,
+        ...(options.accountId ? { a: options.accountId } : {}),
+        v: options.view ? 1 : 0,
+        u: randomToken(12),
+      },
       TICKET_SECONDS,
     ),
-    countDownload(req, grant, deliverable, "account"),
+    countDownload(req, grant, deliverable, options.place),
   ]);
 
   // The app's own route on the storefront's domain, behind Swell's app proxy:
   // it checks the ticket once and sends the browser to the file
   return { redirect: `/.swell/apps/${req.appId}/file?t=${encodeURIComponent(ticket)}` };
+}
+
+/**
+ * The order a checkout became. A checkout id is long and random, and Swell's own receipt page opens with nothing
+ * else, so it stands for the buyer here too. `cart` says the checkout exists, whether or not it is an order yet.
+ */
+async function orderOfCheckout(req: SwellRequest, checkout: unknown): Promise<{ cart: boolean; order: Order | null }> {
+  if (typeof checkout !== "string" || !CHECKOUT_ID.test(checkout)) {
+    return { cart: false, order: null };
+  }
+
+  const carts: Page<{ id: string; order_id?: string | null }> | null = await req.swell.get("/carts", {
+    where: { checkout_id: checkout },
+    limit: 1,
+    fields: "id,order_id",
+  });
+  const cart = carts?.results?.[0];
+
+  return { cart: Boolean(cart), order: cart?.order_id ? await getOrder(req, cart.order_id) : null };
+}
+
+function orderPageOpen(order: Order): boolean {
+  const placed = order.date_created ? new Date(order.date_created).getTime() : NaN;
+
+  return Number.isFinite(placed) && Date.now() - placed < ORDER_PAGE_MS;
+}
+
+/**
+ * The thank-you page's data (the app page /downloads/order/<checkout id>): the order's files and keys for a day
+ * after it was placed, and what to say when there is nothing to show yet, or any more.
+ *   ready             its products, as in the account's library
+ *   preparing         paid, access still being written (or the order itself): the page checks again by itself
+ *   awaiting_payment  nothing is delivered until the payment arrives; the email follows
+ *   closed            the day is over: the emailed link or the account
+ *   none              nothing digital in this order
+ */
+async function orderPage(req: SwellRequest, checkout: unknown) {
+  const { cart, order } = await orderOfCheckout(req, checkout);
+
+  if (!cart) {
+    return { status: "not_found" };
+  }
+
+  if (!order) {
+    return { state: "preparing", order: null, products: [], more: false };
+  }
+
+  const about = { number: order.number ?? null };
+
+  if (!orderPageOpen(order)) {
+    return { state: "closed", order: about, products: [], more: false };
+  }
+
+  const library = await buildOrderProducts(req, order);
+
+  if (library.products.length > 0) {
+    return { state: "ready", order: about, ...library };
+  }
+
+  const catalog = await loadCatalog(
+    req,
+    deliveryLines(order).map((item) => item.product_id),
+  );
+  const digital = [...catalog.values()].some((entry) => isDigital(entry.config));
+
+  return { state: !digital ? "none" : order.paid ? "preparing" : "awaiting_payment", order: about, products: [], more: false };
+}
+
+/** Download or View on the thank-you page: the checkout id stands for the buyer, for as long as that page is open. */
+async function orderDownload(req: SwellRequest, input: Record<string, any>, view: boolean): Promise<ActionResult> {
+  const { order } = await orderOfCheckout(req, input.checkout);
+
+  if (!order || !orderPageOpen(order)) {
+    return error("This page no longer shows downloads. Use the link in your email, or sign in to your account.");
+  }
+
+  if (!isObjectId(input.grant) || !isObjectId(input.file)) {
+    return error("That download wasn't found.");
+  }
+
+  const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${input.grant}`);
+
+  if (!grant || grant.order_id !== order.id) {
+    return error("That download wasn't found.");
+  }
+
+  return sendFile(req, grant, order, await loadCatalog(req, [grant.product_id]), input.file, {
+    accountId: null,
+    view,
+    place: "confirmation",
+  });
 }
 
 async function removeDevice(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {

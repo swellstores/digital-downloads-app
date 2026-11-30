@@ -141,6 +141,24 @@ export async function buildLibrary(
   });
 
   const items = await describeGrants(req, shown, orders);
+
+  return { ...groupProducts(items, orders), guest_orders: guestOrders.slice(0, 20) };
+}
+
+/**
+ * One order's downloads, for the thank-you page a buyer lands on right after
+ * paying. Whoever holds that page's address is taken to be the buyer, signed
+ * in or not, so a guest order's files and keys show here too; the caller
+ * decides how long that lasts.
+ */
+export async function buildOrderProducts(req: SwellRequest, order: Order): Promise<Pick<Library, "products" | "more">> {
+  const orders = new Map([[order.id, order]]);
+
+  return groupProducts(await describeGrants(req, await listGrants(req, { order_id: order.id }), orders), orders);
+}
+
+/** Each product once, however many times it was bought, as much as fits. */
+function groupProducts(items: ItemView[], orders: Map<string, Order>): Pick<Library, "products" | "more"> {
   const byProduct = new Map<string, ItemView[]>();
 
   for (const item of items) {
@@ -166,7 +184,7 @@ export async function buildLibrary(
     products.push(product);
   }
 
-  return { products, guest_orders: guestOrders.slice(0, 20), more };
+  return { products, more };
 }
 
 function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, Order>): LibraryProduct {

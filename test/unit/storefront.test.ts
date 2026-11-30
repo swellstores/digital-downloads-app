@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { post as storefront } from "../../functions/storefront";
 import { APP_ID, createFakeSwell, objectId } from "../helpers/fake-swell";
-import { PATHS, request, seedGrantedOrder, seedProduct } from "../helpers/fixtures";
+import { PATHS, request, seedGrantedOrder, seedOrder, seedProduct } from "../helpers/fixtures";
 
 function setup(orderValues: Record<string, any> = {}) {
   const fake = createFakeSwell({ settings: {} });
@@ -115,5 +115,82 @@ describe("storefront actions", () => {
     const unknown = await call(fake, null, { kind: "action", id: "find_downloads", input: { email: "someone@example.com" } });
     expect(known).toEqual(unknown);
     expect(await call(fake, null, { kind: "action", id: "find_downloads", input: { email: "nope" } })).toMatchObject({ errors: { email: expect.any(String) } });
+  });
+});
+
+describe("the thank-you page", () => {
+  const CHECKOUT = "0123456789abcdef0123456789abcdef";
+  const page = (checkout: string) => ({ kind: "data", id: "order", page: { type: "app", id: "order", params: { checkout } } });
+
+  function placed(orderValues: Record<string, any> = {}) {
+    const made = setup({ guest: true, date_created: new Date().toISOString(), ...orderValues });
+    made.fake.seed("/carts", { checkout_id: CHECKOUT, order_id: made.order.id });
+    return made;
+  }
+
+  it("shows a guest's files and keys by the checkout id, with nothing that opens a file", async () => {
+    const { fake, grant, token } = placed();
+
+    const answer = (await call(fake, null, page(CHECKOUT))) as any;
+
+    expect(answer).toMatchObject({
+      state: "ready",
+      order: { number: "1001" },
+      products: [{ name: "Photo Course", files: [{ name: "Presets", grant_id: grant.id }, { name: "Guide" }], keys: [{ key: "KEY-ABC" }] }],
+    });
+    expect(JSON.stringify(answer)).not.toContain(token);
+    expect(JSON.stringify(answer)).not.toContain("example.com/guide");
+  });
+
+  it("is not found for an unknown or malformed checkout id", async () => {
+    const { fake } = placed();
+
+    expect(await call(fake, null, page("f".repeat(32)))).toEqual({ status: "not_found" });
+    expect(await call(fake, null, page("../orders"))).toEqual({ status: "not_found" });
+  });
+
+  it("closes a day after the order was placed", async () => {
+    const { fake, grant, deliverables } = placed({ date_created: new Date(Date.now() - 25 * 3600_000).toISOString() });
+
+    expect(await call(fake, null, page(CHECKOUT))).toMatchObject({ state: "closed", order: { number: "1001" }, products: [] });
+    expect(
+      await call(fake, null, { kind: "action", id: "order_download", input: { checkout: CHECKOUT, grant: grant.id, file: deliverables[0].id } }),
+    ).toMatchObject({ message: { tone: "error" } });
+  });
+
+  it("says what is happening before there is anything to download", async () => {
+    const waiting = createFakeSwell({ settings: {} });
+    waiting.seed("/carts", { checkout_id: CHECKOUT });
+    expect(await call(waiting, null, page(CHECKOUT))).toMatchObject({ state: "preparing", order: null });
+
+    // A digital order whose access isn't written yet
+    for (const [paid, state] of [[true, "preparing"], [false, "awaiting_payment"]] as const) {
+      const fake = createFakeSwell({ settings: {} });
+      const { product } = seedProduct(fake, { deliverables: [{ name: "Guide", url: "https://example.com/guide" }] });
+      const order = seedOrder(fake, [{ product_id: product.id }], { paid, date_created: new Date().toISOString() });
+      fake.seed("/carts", { checkout_id: CHECKOUT, order_id: order.id });
+      expect(await call(fake, null, page(CHECKOUT))).toMatchObject({ state, products: [] });
+    }
+
+    const plain = createFakeSwell({ settings: {} });
+    const { product } = seedProduct(plain, {});
+    const order = seedOrder(plain, [{ product_id: product.id }], { date_created: new Date().toISOString() });
+    plain.seed("/carts", { checkout_id: CHECKOUT, order_id: order.id });
+    expect(await call(plain, null, page(CHECKOUT))).toMatchObject({ state: "none" });
+  });
+
+  it("downloads with a ticket that names no account, and only this order's files", async () => {
+    const { fake, grant, deliverables } = placed();
+
+    const answer = (await call(fake, null, { kind: "action", id: "order_download", input: { checkout: CHECKOUT, grant: grant.id, file: deliverables[0].id } })) as any;
+    expect(answer.redirect).toMatch(new RegExp(`^/\\.swell/apps/${APP_ID}/file\\?t=`));
+    expect(fake.find(PATHS.grants, grant.id)!.download_counts[deliverables[0].id]).toBe(1);
+    expect(fake.all(PATHS.events)[0]).toMatchObject({ place: "confirmation" });
+
+    // Another order's grant, asked for with this checkout id
+    const other = seedGrantedOrder(fake, grant.product_id, { order: { number: "1002" } });
+    expect(
+      await call(fake, null, { kind: "action", id: "order_download", input: { checkout: CHECKOUT, grant: other.grant.id, file: deliverables[0].id } }),
+    ).toMatchObject({ message: { tone: "error", text: "That download wasn't found." } });
   });
 });

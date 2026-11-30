@@ -58,7 +58,7 @@
 							"status": "active",
 							"status_text": null,
 							"date_expires": null,
-							"instructions": "<p>Unzip the file, then in Lightroom choose Presets › Import.</p>",
+							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
 							"orders": [
 								{
 									"number": "100042",
@@ -145,6 +145,68 @@
 						}
 					],
 					"guest_orders": [],
+					"more": false
+				}
+			},
+			{
+				"id": "order",
+				"label": "An order's downloads",
+				"description": "The thank-you page's data: the order's files and license keys, for 24 hours after it was placed. state: ready, preparing (check again shortly), awaiting_payment, closed or none. Holds no file addresses; buttons post order_download with the page's checkout id.",
+				"scope": "page",
+				"from": {
+					"function": "storefront"
+				},
+				"cache": 0,
+				"sample": {
+					"state": "ready",
+					"order": {
+						"number": "100042"
+					},
+					"products": [
+						{
+							"product_id": "5f8f8c1b2c3d4e5f60718201",
+							"variant_id": null,
+							"name": "Lightroom Presets",
+							"variant": null,
+							"status": "active",
+							"status_text": null,
+							"date_expires": null,
+							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
+							"orders": [
+								{
+									"number": "100042",
+									"date": "2026-11-02T15:04:00.000Z"
+								}
+							],
+							"files": [
+								{
+									"id": "5f8f8c1b2c3d4e5f60718211",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Presets",
+									"version": "2.1",
+									"kind": "file",
+									"type": "ZIP",
+									"size": 48234496,
+									"downloads_left": 4,
+									"viewable": false,
+									"status": "active"
+								},
+								{
+									"id": "5f8f8c1b2c3d4e5f60718212",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Quick-start guide",
+									"version": null,
+									"kind": "file",
+									"type": "PDF",
+									"size": 2202009,
+									"downloads_left": 4,
+									"viewable": true,
+									"status": "active"
+								}
+							],
+							"keys": []
+						}
+					],
 					"more": false
 				}
 			}
@@ -256,6 +318,86 @@
 				"effects": [
 					"message"
 				]
+			},
+			{
+				"id": "order_download",
+				"label": "Download a file from the thank-you page",
+				"description": "For the buyer who just paid, signed in or not: checks the order by its checkout id, counts the download, then sends the browser to the file",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					},
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			},
+			{
+				"id": "order_view",
+				"label": "View a file from the thank-you page",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					},
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			}
+		],
+		"pages": [
+			{
+				"id": "order",
+				"label": "Order downloads",
+				"path": "/downloads/order/:checkout",
+				"params": {
+					"checkout": "slug"
+				},
+				"requires": "none",
+				"data": [
+					"order"
+				],
+				"primary": "order",
+				"sample": {
+					"checkout": "0123456789abcdef0123456789abcdef"
+				},
+				"index": false
 			}
 		]
 	}
