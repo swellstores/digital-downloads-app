@@ -1,0 +1,23 @@
+{
+  "collection": "accounts",
+  "fields": [
+    {
+      "id": "downloads_panel",
+      "label": "Downloads",
+      "type": "component",
+      "component": "CustomerDownloads"
+    }
+  ],
+  "views": [
+    {
+      "id": "edit",
+      "tabs": [
+        {
+          "id": "downloads",
+          "label": "Downloads",
+          "fields": [{ "id": "downloads_panel" }]
+        }
+      ]
+    }
+  ]
+}

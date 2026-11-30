@@ -73,8 +73,9 @@
     {
       "id": "list",
       "nav": {
-        "parent": "orders",
-        "label": "Download access"
+        "parent": "products",
+        "label": "Digital downloads",
+        "link": "frontend://"
       },
       "fields": [
         { "id": "order" },
