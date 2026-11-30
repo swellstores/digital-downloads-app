@@ -133,7 +133,7 @@ function renderItem(page: DownloadsPage, item: ItemView): string {
       // keyboard and screen reader users would never learn why
       const control = deliverable.denial
         ? `<span class="ended">${deliverable.denial === "limit" ? "No downloads left" : "Not available"}</span>`
-        : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${verb}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
+        : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="product" value="${escapeHtml(grant.product_id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${verb}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
 
       return `<li><div><span class="name">${escapeHtml(deliverable.name)}</span>${facts ? `<span class="facts">${escapeHtml(facts)}</span>` : ""}</div>${control}</li>`;
     })

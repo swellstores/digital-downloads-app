@@ -61,7 +61,13 @@ export async function viewDownloads(req: SwellRequest, input: Record<string, any
  * open the emailed link can't use up a buyer's downloads.
  */
 export async function pressDownload(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
-  const found = await authorize(req, input);
+  // The form names the product, so its files and the store's bucket are read alongside the order instead of after
+  // it. Nothing is trusted from that: the grant must be for this product, or they are read again.
+  const [found, early, settings] = await Promise.all([
+    authorize(req, input),
+    isObjectId(input.product) ? loadCatalog(req, [input.product]) : null,
+    getSettings(req),
+  ]);
 
   if (!found) {
     return INVALID();
@@ -76,8 +82,7 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
     return again("That download wasn't found.", 404);
   }
 
-  // The product's files and the store's bucket, read together
-  const [catalog, settings] = await Promise.all([loadCatalog(req, [grant.product_id]), getSettings(req)]);
+  const catalog = early?.has(grant.product_id) ? early : await loadCatalog(req, [grant.product_id]);
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
     (candidate) => candidate.id === input.deliverable,
   );
