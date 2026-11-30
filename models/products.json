@@ -78,6 +78,10 @@
         "tested": {
           "type": "string",
           "description": "For a WordPress package: the highest WordPress version it was tested with"
+        },
+        "sort": {
+          "type": "int",
+          "description": "Position among the product's files, lowest first: the order buyers see them in"
         }
       }
     },

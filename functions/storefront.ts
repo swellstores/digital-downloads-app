@@ -80,10 +80,10 @@ function error(text: string): ActionResult {
   return { message: { text, tone: "error" } };
 }
 
-/** The account's own order, placed while signed in to it, else null. */
-async function ownOrder(req: SwellRequest, accountId: string, orderId: string): Promise<(Order & { guest?: boolean }) | null> {
-  const order: (Order & { guest?: boolean }) | null = await getOrder(req, orderId);
-  return order && order.account_id === accountId && !order.guest ? order : null;
+/** The account's own order, placed while signed in to it (not as a guest, and not brought over from another platform), else null. */
+async function ownOrder(req: SwellRequest, accountId: string, orderId: string): Promise<Order | null> {
+  const order: (Order & { guest?: boolean; migrated?: boolean }) | null = await getOrder(req, orderId);
+  return order && order.account_id === accountId && !order.guest && !order.migrated ? order : null;
 }
 
 async function download(

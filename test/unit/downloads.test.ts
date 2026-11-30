@@ -44,7 +44,7 @@ describe("downloads page", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(html).toContain("Downloads for order 1001");
     expect(html).toContain("Lightroom presets");
-    expect(html).toContain("v2.1");
+    expect(html).toContain("Version 2.1");
     expect(html).toContain("3 downloads left");
     expect(html).toContain(`value="${link.id}"`);
     expect(html).not.toContain(LINK_URL);

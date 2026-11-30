@@ -119,10 +119,10 @@ export function newObjectKey(bucket: Bucket, productId: string, filename: string
   return `${bucket.prefix}${productId}/${random}/${safeName}`;
 }
 
-export function contentDisposition(filename: string): string {
+export function contentDisposition(filename: string, inline = false): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
 
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
 async function presign(
@@ -147,9 +147,10 @@ export function presignDownload(
   key: string,
   filename: string,
   seconds = DOWNLOAD_URL_SECONDS,
+  inline = false,
 ): Promise<string> {
   const url = new URL(objectUrl(bucket, key));
-  url.searchParams.set("response-content-disposition", contentDisposition(filename));
+  url.searchParams.set("response-content-disposition", contentDisposition(filename, inline));
 
   return presign(bucket, "GET", url, seconds);
 }

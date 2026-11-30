@@ -2,18 +2,21 @@
   "description": "Sell files, links and license keys",
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
-    "@swell/app-types": "^1.2.0",
+    "@swell/app-types": "^1.4.1",
     "typescript": "^5.9.3",
-    "vitest": "~4.1.11"
+    "vitest": "~4.1.11",
+    "@swell/apps-sdk": "2.1.5",
+    "@swell/swell-ui": "0.1.3",
+    "preact": "^10.28.0"
   },
   "name": "digital_downloads",
   "license": "MIT",
   "private": true,
   "scripts": {
-    "typecheck": "([ -z \"$(find functions -name '*.ts' 2>/dev/null | head -1)\" ] || tsc --noEmit) && ([ ! -f test/tsconfig.json ] || tsc --build --noEmit test) && ([ ! -f frontend/tsconfig.json ] || tsc --build --noEmit frontend)",
+    "typecheck": "tsc --noEmit && tsc --build --noEmit test && tsc -p components/tsconfig.json && npm run typecheck --workspace frontend",
     "test": "vitest run"
   },
-  "version": "1.0.0",
+  "version": "2.0.0",
   "workspaces": [
     "frontend"
   ],

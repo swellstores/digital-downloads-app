@@ -1,7 +1,10 @@
 import { addDays } from "./access";
 import { isUniqueViolation } from "./errors";
 import type { Activation, DigitalConfig, Grant, LicenseKey, Page, Subscription } from "./types";
+import { normalizeKey } from "./key-text";
 import { mapLimit } from "./util";
+
+export { normalizeKey };
 
 export const DEFAULT_PATTERN = "XXXXX-XXXXX-XXXXX-XXXXX";
 
@@ -15,13 +18,6 @@ export function keysPath(req: Pick<SwellRequest, "appId">): string {
   return `/apps/${req.appId}/license-keys`;
 }
 
-/**
- * The form a key is looked up by: no spaces and upper case, so a buyer who
- * retypes a key in lower case or with stray spaces still matches it.
- */
-export function normalizeKey(key: string): string {
-  return key.replace(/\s+/g, "").toUpperCase();
-}
 
 /**
  * The key a buyer's software sent. Keys are found by `key_lookup`; keys saved
@@ -493,3 +489,43 @@ async function countActivations(req: SwellRequest, license: LicenseKey): Promise
   });
 }
 
+
+/**
+ * Gives a purchase the license keys its buyer already holds from another
+ * platform. A key the store already has is left as it is.
+ */
+export async function adoptKeys(
+  req: SwellRequest,
+  grant: Grant,
+  config: DigitalConfig,
+  keys: string[],
+  tier: string | null,
+): Promise<void> {
+  const now = new Date();
+
+  await mapLimit([...new Set(keys.map((key) => key.trim()).filter(Boolean))].slice(0, 100), 5, async (key) => {
+    try {
+      await req.swell.post(keysPath(req), {
+        key,
+        key_lookup: normalizeKey(key),
+        product_id: grant.product_id,
+        ...(grant.variant_id ? { variant_id: grant.variant_id } : {}),
+        source: "generated",
+        status: "assigned",
+        order_id: grant.order_id,
+        item_id: grant.item_id,
+        grant_id: grant.id,
+        account_id: grant.account_id ?? null,
+        activation_limit: keyActivationLimit(config, grant.variant_id, 1),
+        seats: 1,
+        tier,
+        date_assigned: now.toISOString(),
+        date_expires: addDays(now, config.license_valid_days),
+      });
+    } catch (err) {
+      if (!isUniqueViolation(err, "key")) {
+        throw err;
+      }
+    }
+  });
+}

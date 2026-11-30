@@ -5,3 +5,4 @@
 /jest.config.*
 *.test.*
 *.spec.*
+/dev/

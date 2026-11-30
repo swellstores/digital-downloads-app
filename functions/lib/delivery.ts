@@ -5,13 +5,13 @@ import type { Deliverable, Grant } from "./types";
 
 /**
  * Where a download goes: an uploaded file's signed link (5 minutes unless
- * `seconds` says otherwise), or a link's own https URL. Null when it isn't set
- * up correctly.
+ * `seconds` says otherwise; `inline` opens it in the browser instead of
+ * saving it), or a link's own https URL. Null when it isn't set up correctly.
  */
 export async function destinationFor(
   req: SwellRequest,
   deliverable: Deliverable,
-  seconds?: number,
+  options: { seconds?: number; inline?: boolean } = {},
 ): Promise<string | null> {
   if (deliverable.source === "bucket") {
     const bucket = openBucket((await getSettings(req)).storage);
@@ -20,7 +20,7 @@ export async function destinationFor(
       return null;
     }
 
-    return presignDownload(bucket, deliverable.object_key, deliverable.filename || deliverable.name, seconds);
+    return presignDownload(bucket, deliverable.object_key, deliverable.filename || deliverable.name, options.seconds, options.inline);
   }
 
   return isSafeLink(deliverable.url) ? deliverable.url : null;

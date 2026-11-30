@@ -10,7 +10,7 @@ import {
 } from "./access";
 import { loadCatalog, type CatalogEntry } from "./catalog";
 import { isUniqueViolation } from "./errors";
-import { issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
+import { adoptKeys, issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
 import { downloadsUrl, functionsBaseUrl } from "./links";
 import { getSettings } from "./settings";
 import { randomToken } from "./tokens";
@@ -87,6 +87,12 @@ export interface GrantOptions {
    * for this order, `always` to resend. Never sent while access is revoked.
    */
   notify?: "if_new" | "always";
+  /**
+   * License keys the buyer already holds, by order item id, for purchases
+   * brought over from another platform: they keep their keys instead of
+   * getting new ones.
+   */
+  keys?: Record<string, string[]>;
 }
 
 /**
@@ -169,6 +175,12 @@ export async function grantOrder(
       });
     }
 
+    const brought = (newGrant && grant && options.keys?.[item.id]) || [];
+
+    if (grant && brought.length > 0) {
+      await adoptKeys(req, grant, config, brought, item.variant?.name ?? null);
+    }
+
     if (grant && config.license_enabled && grant.status === "active") {
       const { issued, missing } = await issueKeys(
         req,
@@ -176,7 +188,8 @@ export async function grantOrder(
         config,
         item.quantity,
         subscription,
-        newGrant,
+        // With keys brought over, the count of keys still owed starts from them
+        newGrant && brought.length === 0,
         settings.licenses.grace_days ?? 0,
         item.variant?.name ?? null,
       );

@@ -114,10 +114,10 @@ export async function buildLibrary(
   }
 
   const orderIds = [...new Set(grants.map((grant) => grant.order_id))];
-  const page: Page<Order & { guest?: boolean }> | null = await req.swell.get("/orders", {
+  const page: Page<Order & { guest?: boolean; migrated?: boolean }> | null = await req.swell.get("/orders", {
     where: { id: { $in: orderIds } },
     limit: orderIds.length,
-    fields: "id,number,date_created,account_id,guest,canceled,refunded,items",
+    fields: "id,number,date_created,account_id,guest,migrated,canceled,refunded,items",
   });
 
   // The order's own account now, not the copy on the grant: an order moved to
@@ -126,14 +126,18 @@ export async function buildLibrary(
     (page?.results ?? []).filter((order) => order.account_id === accountId).map((order) => [order.id, order]),
   );
 
+  // Orders brought over from another platform count as guest orders: nobody
+  // signed in to this store to place them
+  const isGuest = (order: { guest?: boolean; migrated?: boolean }) => Boolean(order.guest || order.migrated);
+
   const guestOrders = [...orders.values()]
-    .filter((order) => order.guest)
+    .filter(isGuest)
     .filter((order) => !options.orderNumber || order.number === options.orderNumber)
     .map((order) => ({ number: order.number ?? null, date: order.date_created ?? null }));
 
   const shown = grants.filter((grant: Grant) => {
     const order = orders.get(grant.order_id);
-    return order && !order.guest && (!options.orderNumber || order.number === options.orderNumber);
+    return order && !isGuest(order) && (!options.orderNumber || order.number === options.orderNumber);
   });
 
   const items = await describeGrants(req, shown, orders);

@@ -31,7 +31,7 @@ async function installedAppId(req: SwellRequest): Promise<string> {
     .get("Swell-Function-Name")
     ?.match(/^[a-z]+_([0-9a-f]{24})_/i)?.[1];
 
-  return fromScript ?? req.appId;
+  return fromScript ?? req.appId ?? "";
 }
 
 export function downloadsUrl(base: string, orderId: string, token: string): string {
