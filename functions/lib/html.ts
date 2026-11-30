@@ -86,6 +86,10 @@ export function formatSize(bytes?: number | null): string {
     return "";
   }
 
+  if (bytes < 1024) {
+    return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  }
+
   let value = bytes / 1024;
   let unit = 0;
 

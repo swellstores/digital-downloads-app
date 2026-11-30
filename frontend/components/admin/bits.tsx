@@ -60,6 +60,7 @@ const UNITS = ["KB", "MB", "GB", "TB"];
 // 48234496 → "46 MB"
 export function formatSize(bytes?: number | null) {
   if (!bytes || bytes < 0) return "";
+  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < UNITS.length - 1) {

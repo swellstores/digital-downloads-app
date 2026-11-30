@@ -82,6 +82,10 @@
         "sort": {
           "type": "int",
           "description": "Position among the product's files, lowest first: the order buyers see them in"
+        },
+        "date_updated": {
+          "type": "date",
+          "description": "When the file or link was added or last changed"
         }
       }
     },

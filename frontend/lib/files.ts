@@ -187,6 +187,7 @@ export async function addLink({ backend, context }: Admin, body: any): Promise<S
     source: "link",
     url,
     sort: await nextSort(backend, context.appId, product.id),
+    date_updated: new Date().toISOString(),
     ...(isId(body.variant_id) ? { variant_id: body.variant_id } : {}),
     ...(typeof body.version === "string" && body.version.trim() ? { version: body.version.trim().slice(0, 40) } : {}),
   });
@@ -211,7 +212,8 @@ export async function updateFile({ backend, context }: Admin, id: string, body: 
   if ("package" in body) values.package = body.package === true;
   if ("platform" in body) values.platform = text(body.platform, 40)?.toLowerCase() ?? null;
   if ("changelog" in body) values.changelog = text(body.changelog, 5000);
-  const saved = await backend.put<Deliverable>(path, values);
+  // Child records carry no dates of their own
+  const saved = await backend.put<Deliverable>(path, { ...values, date_updated: new Date().toISOString() });
   const products = await productsById(backend, [saved.parent_id]);
   return fileRow(saved, products.get(saved.parent_id ?? ""));
 }
@@ -280,6 +282,7 @@ export async function finishUpload(admin: Admin, body: any): Promise<SavedFile> 
     filename,
     size: Number.isInteger(body.size) ? body.size : null,
     content_type: text(body.content_type, 200),
+    date_updated: new Date().toISOString(),
   };
   const path = deliverablesPath(context);
   const lite = productLite(product);

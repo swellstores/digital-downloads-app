@@ -54,13 +54,29 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
       sub={
         (row.name && row.email) || row.guest ? (
           <span className="row">
-            {row.name && <Email value={row.email} />}
+            {row.name && (
+              <span>
+                <Email value={row.email} />
+              </span>
+            )}
             {row.guest && <Badge>Guest</Badge>}
           </span>
         ) : undefined
       }
       onClose={onClose}
       foot={
+        revoking && !revoked ? (
+          // The confirmation takes the whole row, so nothing wraps
+          <>
+            <K as="swell-button" variant="destructive" loading={busy === "revoke" || undefined} onClick={() => run("revoke", { action: "revoke_access" })}>
+              Revoke access
+            </K>
+            <K as="swell-button" variant="secondary" onClick={() => setRevoking(false)}>
+              Cancel
+            </K>
+            <span className="muted small grow">The buyer loses the downloads and license keys at once.</span>
+          </>
+        ) : (
         <>
           <K as="swell-button" variant="secondary" onClick={onClose}>
             Close
@@ -70,19 +86,13 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
             <K as="swell-button" variant="secondary" loading={busy === "restore" || undefined} onClick={() => run("restore", { action: "restore_access" })}>
               Restore access
             </K>
-          ) : revoking ? (
-            <>
-              <span className="muted small">The buyer loses the downloads and license keys at once.</span>
-              <K as="swell-button" variant="destructive" loading={busy === "revoke" || undefined} onClick={() => run("revoke", { action: "revoke_access" })}>
-                Revoke
-              </K>
-            </>
           ) : (
             <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setRevoking(true)}>
               Revoke access…
             </K>
           )}
         </>
+        )
       }
     >
       <dl className="facts">

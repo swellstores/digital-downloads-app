@@ -50,9 +50,10 @@
           "fields": [
             {
               "type": "field_row",
+              "conditions": { "access_status": { "$ne": null } },
               "fields": [{ "id": "access_status" }, { "id": "date_granted" }]
             },
-            { "id": "downloads_url" },
+            { "id": "downloads_url", "conditions": { "access_status": { "$ne": null } } },
             {
               "id": "keys_missing",
               "conditions": {

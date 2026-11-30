@@ -1,8 +1,9 @@
 import { DENIAL_MESSAGES, deliverablesForVariant, downloadDenial } from "./access";
 import { loadCatalog } from "./catalog";
 import { countDownload, destinationFor } from "./delivery";
-import { accessToken, describeOrder, getOrder, grantsPath, listGrants } from "./grants";
+import { accessToken, describeGrants, getOrder, listGrants } from "./grants";
 import { renderDownloadsPage, renderMessagePage } from "./html";
+import { getSettings } from "./settings";
 import { isObjectId, safeEqual } from "./tokens";
 import type { Grant, Order } from "./types";
 
@@ -27,31 +28,32 @@ const INVALID = () =>
     404,
   );
 
-/** The order when the token is its downloads link token, else null. */
-async function authorize(req: SwellRequest, input: Record<string, any>): Promise<Order | null> {
+/** The order and its grants when the token is the order's downloads link token, else null. */
+async function authorize(req: SwellRequest, input: Record<string, any>): Promise<{ order: Order; grants: Grant[] } | null> {
   const { order: orderId, token } = input;
 
   if (!isObjectId(orderId) || typeof token !== "string" || token.length < 16) {
     return null;
   }
 
-  const [order, grants] = await Promise.all([getOrder(req, orderId), listGrants(req, { order_id: orderId }, 1)]);
+  // All the order's grants in the one read: the page lists them next
+  const [order, grants] = await Promise.all([getOrder(req, orderId), listGrants(req, { order_id: orderId })]);
   const expected = accessToken(req, order, grants);
 
-  return order && expected && safeEqual(token, expected) ? order : null;
+  return order && expected && safeEqual(token, expected) ? { order, grants } : null;
 }
 
-async function orderPage(req: SwellRequest, order: Order, token: string, notice: string | null = null, status = 200) {
-  const items = await describeOrder(req, order);
+async function orderPage(req: SwellRequest, order: Order, grants: Grant[], token: string, notice: string | null = null, status = 200) {
+  const items = await describeGrants(req, grants, new Map([[order.id, order]]));
 
   return page(renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice }), status);
 }
 
 /** Opening the page. Viewing never counts as a download. */
 export async function viewDownloads(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
-  const order = await authorize(req, input);
+  const found = await authorize(req, input);
 
-  return order ? orderPage(req, order, input.token) : INVALID();
+  return found ? orderPage(req, found.order, found.grants, input.token) : INVALID();
 }
 
 /**
@@ -59,41 +61,41 @@ export async function viewDownloads(req: SwellRequest, input: Record<string, any
  * open the emailed link can't use up a buyer's downloads.
  */
 export async function pressDownload(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
-  // Read together to save a round trip; the grant is only used once the token checks out
-  const [order, grant]: [Order | null, Grant | null] = await Promise.all([
-    authorize(req, input),
-    isObjectId(input.grant) ? req.swell.get(`${grantsPath(req)}/${input.grant}`) : null,
-  ]);
+  const found = await authorize(req, input);
 
-  if (!order) {
+  if (!found) {
     return INVALID();
   }
 
+  const { order, grants } = found;
   const token = input.token;
+  const again = (notice: string, status: number) => orderPage(req, order, grants, token, notice, status);
+  const grant = grants.find((candidate) => candidate.id === input.grant);
 
-  if (!grant || grant.order_id !== order.id || !isObjectId(input.deliverable)) {
-    return orderPage(req, order, token, "That download wasn't found.", 404);
+  if (!grant || !isObjectId(input.deliverable)) {
+    return again("That download wasn't found.", 404);
   }
 
-  const catalog = await loadCatalog(req, [grant.product_id]);
+  // The product's files and the store's bucket, read together
+  const [catalog, settings] = await Promise.all([loadCatalog(req, [grant.product_id]), getSettings(req)]);
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
     (candidate) => candidate.id === input.deliverable,
   );
 
   if (!deliverable) {
-    return orderPage(req, order, token, "That download is no longer available.", 404);
+    return again("That download is no longer available.", 404);
   }
 
   const denial = downloadDenial(grant, order, deliverable.id);
 
   if (denial) {
-    return orderPage(req, order, token, DENIAL_MESSAGES[denial], 403);
+    return again(DENIAL_MESSAGES[denial], 403);
   }
 
-  const destination = await destinationFor(req, deliverable);
+  const destination = await destinationFor(req, deliverable, { storage: settings.storage });
 
   if (!destination) {
-    return orderPage(req, order, token, "This download isn't set up correctly. Please contact the store.", 503);
+    return again("This download isn't set up correctly. Please contact the store.", 503);
   }
 
   await countDownload(req, grant, deliverable, "email_page");

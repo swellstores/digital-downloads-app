@@ -101,13 +101,18 @@ async function download(
   }
 
   const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${input.grant}`);
-  const order = grant && grant.account_id === accountId ? await ownOrder(req, accountId, grant.order_id) : null;
 
-  if (!grant || !order) {
+  if (!grant || grant.account_id !== accountId) {
     return error("That download wasn't found.");
   }
 
-  const catalog = await loadCatalog(req, [grant.product_id]);
+  // The order and the product's files, read together
+  const [order, catalog] = await Promise.all([ownOrder(req, accountId, grant.order_id), loadCatalog(req, [grant.product_id])]);
+
+  if (!order) {
+    return error("That download wasn't found.");
+  }
+
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
     (candidate) => candidate.id === input.file,
   );
@@ -122,13 +127,16 @@ async function download(
     return error(DENIAL_MESSAGES[denial]);
   }
 
-  await countDownload(req, grant, deliverable, "account");
-
-  const ticket = await makeLinkToken(
-    req,
-    { g: grant.id, d: deliverable.id, a: accountId, v: view ? 1 : 0, u: randomToken(12) },
-    TICKET_SECONDS,
-  );
+  // Counted and ticketed together
+  const [ticket] = await Promise.all([
+    makeLinkToken(
+      req,
+      // The order and product ride along so the file route can read everything it needs at once
+      { g: grant.id, d: deliverable.id, o: grant.order_id, p: grant.product_id, a: accountId, v: view ? 1 : 0, u: randomToken(12) },
+      TICKET_SECONDS,
+    ),
+    countDownload(req, grant, deliverable, "account"),
+  ]);
 
   // The app's own route on the storefront's domain, behind Swell's app proxy:
   // it checks the ticket once and sends the browser to the file

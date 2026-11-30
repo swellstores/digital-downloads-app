@@ -4,6 +4,7 @@ import { destinationFor } from "../../../../../functions/lib/delivery";
 import { isUniqueViolation } from "../../../../../functions/lib/errors";
 import { getOrder, grantsPath } from "../../../../../functions/lib/grants";
 import { renderMessagePage, renderStartingPage } from "../../../../../functions/lib/html";
+import { getSettings } from "../../../../../functions/lib/settings";
 import { readLinkToken } from "../../../../../functions/lib/signing";
 import type { Grant } from "../../../../../functions/lib/types";
 import { functionReq, storefrontContext } from "@/lib/swell";
@@ -40,22 +41,31 @@ export async function GET(request: Request) {
   // The ticket is the signed-in buyer's own: someone else's copy of the address does nothing
   if (claims.a && claims.a !== context.accountId) return expired();
 
-  // Once only: the ticket's id is written uniquely, and a second use finds it taken
-  try {
-    await req.swell.post(`/apps/${context.appId}/tickets`, { ticket_id: claims.u });
-  } catch (error) {
-    if (isUniqueViolation(error, "ticket_id")) return expired();
-    throw error;
+  if (typeof claims.o !== "string" || typeof claims.p !== "string") return expired();
+
+  // One round of reads, with the write that makes the ticket work once only: its id is written uniquely, and a
+  // second use finds it taken
+  const [taken, grant, order, catalog, settings] = await Promise.all([
+    req.swell.post(`/apps/${context.appId}/tickets`, { ticket_id: claims.u }).then(
+      () => false,
+      (error: unknown) => {
+        if (isUniqueViolation(error, "ticket_id")) return true;
+        throw error;
+      },
+    ),
+    req.swell.get(`${grantsPath(req)}/${claims.g}`) as Promise<Grant | null>,
+    getOrder(req, claims.o),
+    loadCatalog(req, [claims.p]),
+    getSettings(req),
+  ]);
+  if (taken) return expired();
+  if (!grant || !order || grant.order_id !== order.id || grant.product_id !== claims.p || grantDenial(grant, order)) {
+    return refuse(403, "This download isn't available", "Your access to this purchase has ended.");
   }
 
-  const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${claims.g}`);
-  const order = grant ? await getOrder(req, grant.order_id) : null;
-  if (!grant || !order || grantDenial(grant, order)) return refuse(403, "This download isn't available", "Your access to this purchase has ended.");
-
-  const catalog = await loadCatalog(req, [grant.product_id]);
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find((d) => d.id === claims.d);
   const destination = deliverable
-    ? await destinationFor(req, deliverable, { seconds: (deliverable.size ?? 0) > LARGE_BYTES ? LARGE_SECONDS : undefined, inline: claims.v === 1 })
+    ? await destinationFor(req, deliverable, { seconds: (deliverable.size ?? 0) > LARGE_BYTES ? LARGE_SECONDS : undefined, inline: claims.v === 1, storage: settings.storage })
     : null;
   if (!destination) return refuse(503, "This download isn't set up correctly", "Please contact the store.");
 

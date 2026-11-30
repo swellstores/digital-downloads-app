@@ -1,5 +1,5 @@
 import { isRetry, isSafeLink } from "./access";
-import { openBucket, presignDownload } from "./s3";
+import { openBucket, presignDownload, type StorageSettings } from "./s3";
 import { getSettings } from "./settings";
 import type { Deliverable, Grant } from "./types";
 
@@ -11,10 +11,11 @@ import type { Deliverable, Grant } from "./types";
 export async function destinationFor(
   req: SwellRequest,
   deliverable: Deliverable,
-  options: { seconds?: number; inline?: boolean } = {},
+  options: { seconds?: number; inline?: boolean; storage?: StorageSettings } = {},
 ): Promise<string | null> {
   if (deliverable.source === "bucket") {
-    const bucket = openBucket((await getSettings(req)).storage);
+    // A caller that already read the settings passes its storage, saving a read
+    const bucket = openBucket(options.storage ?? (await getSettings(req)).storage);
 
     if (!bucket || !deliverable.object_key) {
       return null;
@@ -42,13 +43,7 @@ export async function countDownload(
 ): Promise<void> {
   const retry = isRetry(grant, deliverable.id, now);
 
-  await req.swell.put(`/apps/${req.appId}/grants/${grant.id}`, {
-    ...(retry ? {} : { $inc: { [`download_counts.${deliverable.id}`]: 1 } }),
-    $set: { [`last_downloads.${deliverable.id}`]: now.toISOString() },
-    date_last_download: now.toISOString(),
-  });
-
-  // The log isn't needed to send the file, so it's written after responding
+  // The log isn't needed to send the file. It is written alongside the count, and finished after responding
   req.context.waitUntil(
     req.swell
       .post(`/apps/${req.appId}/download-events`, {
@@ -63,4 +58,10 @@ export async function countDownload(
       })
       .catch((err: unknown) => console.error("Could not log download", err)),
   );
+
+  await req.swell.put(`/apps/${req.appId}/grants/${grant.id}`, {
+    ...(retry ? {} : { $inc: { [`download_counts.${deliverable.id}`]: 1 } }),
+    $set: { [`last_downloads.${deliverable.id}`]: now.toISOString() },
+    date_last_download: now.toISOString(),
+  });
 }

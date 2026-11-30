@@ -1,6 +1,7 @@
 import { deliverablesPath } from "../../functions/lib/catalog";
 import { getOrder, grantOrder, listGrants } from "../../functions/lib/grants";
 import type { Order } from "../../functions/lib/types";
+import { mapLimit } from "../../functions/lib/util";
 import { isId, productLite, PRODUCT_FIELDS, type Admin } from "./admin";
 import { productOption } from "./files";
 import type { BuyerRow, ImportResult, OrdersBatch, OrdersCount, ProductMatches } from "./import-types";
@@ -100,8 +101,15 @@ async function accountFor({ backend }: Admin, email: string, name?: string): Pro
   if (found?.results?.[0]) return found.results[0].id;
   const [first, ...rest] = (name ?? "").trim().split(/\s+/).filter(Boolean);
   // No welcome email: they bought somewhere else, long ago
-  const created = await backend.post<{ id: string }>("/accounts", { email, ...(first ? { first_name: first, last_name: rest.join(" ") || undefined } : {}), $notify: false });
-  return created.id;
+  try {
+    const created = await backend.post<{ id: string }>("/accounts", { email, ...(first ? { first_name: first, last_name: rest.join(" ") || undefined } : {}), $notify: false });
+    return created.id;
+  } catch (error) {
+    // Another row of the same batch, for the same buyer, made the account a moment ago
+    const again = await backend.get<{ results: { id: string }[] }>("/accounts", { where: { email }, limit: 1, fields: "id" });
+    if (again?.results?.[0]) return again.results[0].id;
+    throw error;
+  }
 }
 
 /**
@@ -117,7 +125,8 @@ export async function importBuyers(admin: Admin, body: { rows?: unknown; email?:
   const products = await backend.get<{ results: any[] }>("/products", { where: { id: { $in: productIds } }, limit: productIds.length || 1, fields: `${PRODUCT_FIELDS},price` });
   const productOf = new Map((products?.results ?? []).map((p) => [p.id, p]));
 
-  for (const row of rows) {
+  // A few rows at a time: each takes several saves, and an order save is slow
+  await mapLimit(rows, 3, async (row) => {
     const line = Number(row.line) || 0;
     try {
       const email = String(row.email ?? "").trim().toLowerCase();
@@ -131,7 +140,7 @@ export async function importBuyers(admin: Admin, body: { rows?: unknown; email?:
       const existing = await backend.get<{ results: { id: string }[] }>("/orders", { where: { migration_source_id: sourceId }, limit: 1, fields: "id" });
       if (existing?.results?.[0]) {
         result.kept++;
-        continue;
+        return;
       }
       const accountId = await accountFor(admin, email, row.name);
       const itemId = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -168,7 +177,9 @@ export async function importBuyers(admin: Admin, body: { rows?: unknown; email?:
         delivery_marked: true,
         paid: true,
         delivered: true,
-        canceled: false,
+        // What "Complete" needs when the order is next saved: not on hold, and never canceled (empty, not false)
+        hold: false,
+        closed: false,
         status: "complete",
         notes: "Imported by Digital Downloads from another platform",
       });
@@ -181,7 +192,8 @@ export async function importBuyers(admin: Admin, body: { rows?: unknown; email?:
     } catch (error) {
       result.failed.push({ line, reason: (error as Error).message.split("\n").pop()!.slice(0, 200) });
     }
-  }
+  });
+  result.failed.sort((a, b) => a.line - b.line);
   return result;
 }
 
