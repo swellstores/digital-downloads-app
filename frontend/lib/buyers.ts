@@ -3,6 +3,7 @@ import { deliverablesForVariant, downloadsLeft, grantDenial } from "../../functi
 import { deliverablesPath, loadCatalog } from "../../functions/lib/catalog";
 import { deliveryLines, describeGrants, getOrder, grantOrder, grantsPath, listGrants, orderAccess, setOrderGrantsStatus, writeOrderAccess } from "../../functions/lib/grants";
 import { listKeys, normalizeInstance, removeActivation } from "../../functions/lib/licenses";
+import { cartsOf, signedInFrom, signedInOrders } from "../../functions/lib/signed-in";
 import { randomToken } from "../../functions/lib/tokens";
 import type { Deliverable, Grant, GrantStatus, Order, Page } from "../../functions/lib/types";
 import { isId, requireId, type Admin } from "./admin";
@@ -15,7 +16,7 @@ import { PAGE_SIZE } from "./types";
 
 const DAY = 86_400_000;
 
-type BuyerOrder = Order & { guest?: boolean; billing?: { name?: string | null } | null };
+type BuyerOrder = Order & { guest?: boolean; migrated?: boolean; billing?: { name?: string | null } | null };
 interface Account {
   id: string;
   name?: string | null;
@@ -24,7 +25,7 @@ interface Account {
   email?: string | null;
 }
 
-const ORDER_FIELDS = "id,number,account_id,guest,canceled,refunded,billing,items";
+const ORDER_FIELDS = "id,number,account_id,guest,migrated,canceled,refunded,billing,items";
 const ACCOUNT_FIELDS = "id,name,first_name,last_name,email";
 
 // How each filter is stored on a grant; "all" has none
@@ -82,7 +83,8 @@ export function downloadsUsed(grant: Grant): number {
 }
 
 /** A purchase as the list shows it. `files` are its product's files, which decide "Downloads used up". */
-export function buyerRow(grant: Grant, order: BuyerOrder | undefined, account: Account | null | undefined, files: Deliverable[], now = new Date()): BuyerRow {
+// signedIn: the order was placed while signed in to its account (functions/lib/signed-in.ts), else it reads as a guest
+export function buyerRow(grant: Grant, order: BuyerOrder | undefined, account: Account | null | undefined, files: Deliverable[], signedIn: boolean, now = new Date()): BuyerRow {
   // A product inside a bundle is its own line
   const item = order ? deliveryLines(order).find((line) => line.id === grant.item_id) : undefined;
   return {
@@ -91,7 +93,7 @@ export function buyerRow(grant: Grant, order: BuyerOrder | undefined, account: A
     order_number: order?.number ?? null,
     name: account?.name || [account?.first_name, account?.last_name].filter(Boolean).join(" ") || order?.billing?.name || null,
     email: account?.email ?? null,
-    guest: Boolean(order?.guest),
+    guest: !signedIn,
     product: item?.product_name ?? "Product",
     variant: item?.variant?.name ?? null,
     status: accessStatus(grant, order ?? {}, files, now),
@@ -128,8 +130,10 @@ export async function listBuyers({ backend, context }: Pick<Admin, "backend" | "
   const limited = unique(grants.filter((grant) => grant.download_limit).map((grant) => grant.product_id));
   const orderIds = unique(grants.map((grant) => grant.order_id));
   const accountIds = unique(grants.map((grant) => grant.account_id));
-  const [orders, accounts, files] = await Promise.all([
+  // The orders' carts are read alongside them: they say whether a guest-marked order was placed signed in
+  const [orders, carts, accounts, files] = await Promise.all([
     orderIds.length ? backend.get<Page<BuyerOrder>>("/orders", { where: { id: { $in: orderIds } }, limit: orderIds.length, fields: ORDER_FIELDS }) : null,
+    cartsOf(backend, orderIds).catch(() => []),
     // Without the buyers' names the list is still worth showing
     accountIds.length ? backend.get<Page<Account>>("/accounts", { where: { id: { $in: accountIds } }, limit: accountIds.length, fields: ACCOUNT_FIELDS }).catch(() => null) : null,
     limited.length ? backend.get<Page<Deliverable>>(deliverablesPath(context), { where: { parent_id: { $in: limited } }, limit: 1000, fields: "id,parent_id,variant_id" }) : null,
@@ -137,9 +141,10 @@ export async function listBuyers({ backend, context }: Pick<Admin, "backend" | "
   const orderOf = new Map((orders?.results ?? []).map((order) => [order.id, order]));
   const accountOf = new Map<string, Account>((accounts?.results ?? []).map((account) => [account.id, account]));
   const filesOf = (productId: string) => (files?.results ?? []).filter((file) => file.parent_id === productId);
+  const signedIn = signedInFrom(orders?.results ?? [], carts);
 
   return {
-    buyers: grants.map((grant) => buyerRow(grant, orderOf.get(grant.order_id), accountOf.get(grant.account_id ?? ""), grant.download_limit ? filesOf(grant.product_id) : [], now)),
+    buyers: grants.map((grant) => buyerRow(grant, orderOf.get(grant.order_id), accountOf.get(grant.account_id ?? ""), grant.download_limit ? filesOf(grant.product_id) : [], signedIn.has(grant.order_id), now)),
     count: total,
     page: query.page,
     pages: Math.max(Math.ceil(total / PAGE_SIZE), 1),
@@ -192,13 +197,14 @@ async function purchase({ req }: One, id: string): Promise<{ grant: Grant; order
 }
 
 async function describe({ backend, req }: One, grant: Grant, order: BuyerOrder, now = new Date()): Promise<BuyerDetail> {
-  const [account, catalog] = await Promise.all([
+  const [account, catalog, signedIn] = await Promise.all([
     isId(grant.account_id) ? backend.get<Account>(`/accounts/${grant.account_id}`, { fields: ACCOUNT_FIELDS }).catch(() => null) : null,
     loadCatalog(req, [grant.product_id]),
+    signedInOrders(req, [order]).catch(() => new Set<string>()),
   ]);
   const [view] = await describeGrants(req, [grant], new Map([[order.id, order]]), catalog);
   return {
-    row: { ...buyerRow(grant, order, account, catalog.get(grant.product_id)?.config.deliverables ?? [], now), product: view.product_name, variant: view.variant_name },
+    row: { ...buyerRow(grant, order, account, catalog.get(grant.product_id)?.config.deliverables ?? [], signedIn.has(order.id), now), product: view.product_name, variant: view.variant_name },
     files: view.deliverables.map((file) => ({ id: file.id, name: file.name, used: grant.download_counts?.[file.id] ?? 0, left: file.downloads_left })),
     keys: view.license_keys.map((key) => ({
       key: key.key,

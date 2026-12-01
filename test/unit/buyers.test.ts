@@ -213,13 +213,14 @@ describe("listBuyers", () => {
     expect(second.buyers[0]).toMatchObject({ order_number: null, name: null, product: "Product", status: "active" });
   });
 
-  it("takes six reads at most", async () => {
+  // The orders' carts are the seventh, read in the same round as the orders, accounts and files
+  it("takes seven reads at most", async () => {
     const { fake, admin } = setup();
     const reads = countReads(fake);
 
     await listBuyers(admin, query("status=all"));
 
-    expect(reads()).toBeLessThanOrEqual(6);
+    expect(reads()).toBeLessThanOrEqual(7);
   });
 });
 
@@ -410,5 +411,26 @@ describe("buyerAction", () => {
     const { admin, first } = setup();
 
     await expect(buyerAction(admin, first.grant.id, { action: "delete_everything" })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe("the Guest badge", () => {
+  // Swell marks an order `guest` when its account has a password, even when the shopper checked out signed in; the
+  // order's cart says whether they were
+  it("isn't shown for a guest-marked order whose checkout was signed in, in the list and the panel", async () => {
+    const { fake, admin, second } = setup();
+    fake.seed("/carts", { order_id: second.order.id, account_logged_in: true });
+
+    const list = await listBuyers(admin, query("status=revoked"));
+    expect(list.buyers[0]).toMatchObject({ id: second.grant.id, guest: false });
+    expect((await buyerDetail(admin, second.grant.id)).row.guest).toBe(false);
+  });
+
+  it("is shown for a guest checkout, in the list and the panel", async () => {
+    const { fake, admin, second } = setup();
+    fake.seed("/carts", { order_id: second.order.id, account_logged_in: false });
+
+    expect((await listBuyers(admin, query("status=revoked"))).buyers[0].guest).toBe(true);
+    expect((await buyerDetail(admin, second.grant.id)).row.guest).toBe(true);
   });
 });
