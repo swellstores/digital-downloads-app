@@ -79,8 +79,8 @@ export interface Order {
   canceled?: boolean;
   refunded?: boolean;
   date_created?: string;
-  /** The storefront the order was placed in, when it came from one */
-  storefront_id?: string | null;
+  /** The sales channel that created the order: `storefront_id` names the storefront it was placed in */
+  channel?: { type?: string; source?: string; storefront_id?: string | null } | null;
   billing?: { country?: string | null } | null;
   shipping?: { country?: string | null } | null;
   account?: { email?: string; first_name?: string; name?: string } | null;

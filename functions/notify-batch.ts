@@ -74,8 +74,8 @@ export default async function (req: SwellRequest) {
   // Each order's link opens on the storefront it was bought in: one read per storefront
   const bases = new Map<string, Promise<string>>();
   const linkBase = (order?: Order) => {
-    const key = order?.storefront_id ?? "";
-    if (!bases.has(key)) bases.set(key, downloadsBase(req, order?.storefront_id));
+    const key = order?.channel?.storefront_id ?? "";
+    if (!bases.has(key)) bases.set(key, downloadsBase(req, order?.channel?.storefront_id));
     return bases.get(key)!;
   };
   const now = new Date().toISOString();

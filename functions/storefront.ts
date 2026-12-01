@@ -8,6 +8,7 @@ import { buildLibrary } from "./lib/library";
 import { findKey, normalizeInstance, removeActivation } from "./lib/licenses";
 import { orderOfCheckout, orderPage, orderPageOpen } from "./lib/order-page";
 import { getSettings, type DeliverySettings } from "./lib/settings";
+import { signedInOrders } from "./lib/signed-in";
 import { makeLinkToken } from "./lib/signing";
 import { isObjectId, randomToken } from "./lib/tokens";
 import type { Grant, Order, Page } from "./lib/types";
@@ -96,7 +97,7 @@ function error(text: string): ActionResult {
 /** The account's own order, placed while signed in to it (not as a guest, and not brought over from another platform), else null. */
 async function ownOrder(req: SwellRequest, accountId: string, orderId: string): Promise<Order | null> {
   const order: (Order & { guest?: boolean; migrated?: boolean }) | null = await getOrder(req, orderId);
-  return order && order.account_id === accountId && !order.guest && !order.migrated ? order : null;
+  return order && order.account_id === accountId && (await signedInOrders(req, [order])).has(order.id) ? order : null;
 }
 
 async function download(
@@ -231,7 +232,7 @@ async function agree(req: SwellRequest, accountId: string | null, input: Record<
   const order = page?.results?.[0];
 
   // Only an order placed while signed in to this account, as everywhere else here
-  if (!order || order.guest || order.migrated) {
+  if (!order || !(await signedInOrders(req, [order])).has(order.id)) {
     return error("That order wasn't found.");
   }
 

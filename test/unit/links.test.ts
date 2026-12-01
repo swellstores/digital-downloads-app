@@ -35,7 +35,7 @@ describe("where the downloads link opens", () => {
   it("goes into the email of an order placed in a storefront", async () => {
     const fake = store({});
     const { product } = seedProduct(fake, { deliverables: [{ name: "Guide", url: "https://example.com/guide" }] });
-    const order = seedOrder(fake, [{ product_id: product.id }], { storefront_id: "PDnNIqSP" });
+    const order = seedOrder(fake, [{ product_id: product.id }], { channel: { type: "online_store", source: "storefront", storefront_id: "PDnNIqSP" } });
 
     await grantAccess(request(fake, { data: { ...order, $event: { type: "order.paid" } } }));
 

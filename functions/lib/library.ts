@@ -1,6 +1,7 @@
 import { DENIAL_MESSAGES } from "./access";
 import { describeGrants, listGrants, type ItemView } from "./grants";
 import { getSettings, type DeliverySettings } from "./settings";
+import { signedInOrders } from "./signed-in";
 import type { Grant, Order, Page } from "./types";
 
 /**
@@ -136,9 +137,10 @@ export async function buildLibrary(
     (page?.results ?? []).filter((order) => order.account_id === accountId).map((order) => [order.id, order]),
   );
 
-  // Orders brought over from another platform count as guest orders: nobody
-  // signed in to this store to place them
-  const isGuest = (order: { guest?: boolean; migrated?: boolean }) => Boolean(order.guest || order.migrated);
+  // Only orders placed while signed in to this account show their files and keys here (signed-in.ts); guest
+  // orders, and orders brought over from another platform, are listed by number only
+  const signedIn = await signedInOrders(req, [...orders.values()]);
+  const isGuest = (order: { id: string }) => !signedIn.has(order.id);
 
   const guestOrders = [...orders.values()]
     .filter(isGuest)

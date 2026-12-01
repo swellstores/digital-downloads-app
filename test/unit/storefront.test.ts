@@ -194,3 +194,35 @@ describe("the thank-you page", () => {
     ).toMatchObject({ message: { tone: "error", text: "That download wasn't found." } });
   });
 });
+
+describe("which orders show in the account", () => {
+  // Swell marks an order `guest` when its account has a password, even when the shopper checked out signed in; the
+  // cart it came from says whether they were
+  it("shows a guest-marked order whose own checkout was signed in", async () => {
+    const { fake, order } = setup({ guest: true });
+    fake.seed("/carts", { order_id: order.id, account_logged_in: true });
+
+    const library = (await call(fake, order.account_id, { kind: "data", id: "downloads" })) as any;
+    expect(library.products).toHaveLength(1);
+    expect(library.guest_orders).toEqual([]);
+  });
+
+  it("keeps a guest checkout's files out of the account, and an imported order's", async () => {
+    for (const values of [{ guest: true }, { guest: false, migrated: true }]) {
+      const { fake, order } = setup(values);
+      fake.seed("/carts", { order_id: order.id, account_logged_in: false });
+
+      expect(await call(fake, order.account_id, { kind: "data", id: "downloads" })).toMatchObject({ products: [], guest_orders: [{ number: "1001" }] });
+    }
+  });
+
+  it("lets a signed-in checkout's buyer download, and not a guest checkout's", async () => {
+    for (const [signedIn, works] of [[true, true], [false, false]] as const) {
+      const { fake, order, grant, deliverables } = setup({ guest: true });
+      fake.seed("/carts", { order_id: order.id, account_logged_in: signedIn });
+
+      const answer = (await call(fake, order.account_id, { kind: "action", id: "download", input: { grant: grant.id, file: deliverables[0].id } })) as any;
+      expect(Boolean(answer.redirect)).toBe(works);
+    }
+  });
+});

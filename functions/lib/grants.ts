@@ -67,11 +67,11 @@ export function accessToken(req: SwellRequest, order: Order | null, grants: Gran
 /** The order's downloads page, built from the token so it doesn't depend on the order's copy. */
 export async function orderDownloadsUrl(
   req: SwellRequest,
-  order: Pick<Order, "id" | "storefront_id">,
+  order: Pick<Order, "id" | "channel">,
   token: string,
   appObjectId?: string | null,
 ): Promise<string> {
-  return downloadsUrl(await downloadsBase(req, order.storefront_id, appObjectId), order.id, token);
+  return downloadsUrl(await downloadsBase(req, order.channel?.storefront_id, appObjectId), order.id, token);
 }
 
 export interface GrantResult {
