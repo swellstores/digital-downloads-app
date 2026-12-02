@@ -65,6 +65,8 @@ export interface OrderItem {
   bundle_line_id?: string;
   quantity_canceled?: number;
   quantity_returned?: number;
+  /** How the line was sold: a product's subscription purchase option sets type "subscription" */
+  purchase_option?: { type?: string | null } | null;
 }
 
 export interface Order {

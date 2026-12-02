@@ -6,7 +6,7 @@ import {
   downloadsLeft,
   grantDenial,
   isDigital,
-  isSubscriptionProduct,
+  isSubscriptionItem,
   type Denial,
 } from "./access";
 import { loadCatalog, type CatalogEntry } from "./catalog";
@@ -140,7 +140,7 @@ export async function grantOrder(
   // 10 second timeout. Pool claims racing for one key are settled by $inc.
   const granted = await mapLimit(digitalItems, 4, async (item): Promise<Grant | null> => {
     const { product, config } = catalog.get(item.product_id)!;
-    const subscription = isSubscriptionProduct(product)
+    const subscription = isSubscriptionItem(product, item, order)
       ? subscriptionFor(subscriptions, order, item)
       : null;
 
@@ -302,7 +302,7 @@ async function loadSubscriptions(
   catalog: Map<string, CatalogEntry>,
 ): Promise<Subscription[]> {
   const hasSubscription = items.some((item) =>
-    isSubscriptionProduct(catalog.get(item.product_id)!.product),
+    isSubscriptionItem(catalog.get(item.product_id)!.product, item, order),
   );
 
   if (!hasSubscription) {

@@ -11,7 +11,7 @@
       "id": "instructions",
       "label": "How to use this",
       "type": "long_text",
-      "description": "Buyers see this with their downloads: on their downloads page, the thank-you page and in the email. For example, how to install presets, fonts or a plugin."
+      "description": "Buyers see this with their downloads: on their downloads page and in their account. For example, how to install presets, fonts or a plugin."
     },
     {
       "id": "download_limit",

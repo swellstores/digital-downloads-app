@@ -164,7 +164,7 @@
     },
     "instructions": {
       "type": "string",
-      "description": "How to use this purchase (installing presets, fonts or a plugin). Shown to buyers on their downloads, the thank-you page and in the email"
+      "description": "How to use this purchase (installing presets, fonts or a plugin). Shown to buyers with their downloads: on the downloads page, in their account and on the thank-you page"
     }
   }
 }

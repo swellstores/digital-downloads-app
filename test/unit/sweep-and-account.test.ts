@@ -129,4 +129,43 @@ describe("account-downloads", () => {
     });
     expect(JSON.stringify(result)).not.toContain("https://example.com/e");
   });
+
+  // Swell lets anyone set a password on a guest account by its email: a guest order's keys and link never show here
+  it("lists guest and imported orders by number only, with no keys or link", async () => {
+    const fake = createFakeSwell();
+    const { product } = seedProduct(fake, { deliverables: [{ name: "Ebook", url: "https://example.com/e" }] });
+    const guest = seedGrantedOrder(fake, product.id, { order: { number: "1001", guest: true } });
+    const accountId = guest.order.account_id;
+    fake.seed("/carts", { order_id: guest.order.id, account_logged_in: false });
+    fake.seed(PATHS.keys, { key: "GUEST-KEY", product_id: product.id, source: "generated", status: "assigned", grant_id: guest.grant.id, order_id: guest.order.id });
+    seedGrantedOrder(fake, product.id, { order: { number: "1002", guest: true, migrated: true, account_id: accountId }, grant: { account_id: accountId } });
+
+    const result = await accountDownloads(request(fake, { method: "GET", session: { account_id: accountId } }));
+
+    expect(result).toMatchObject({ orders: [], guest_orders: expect.arrayContaining([{ number: "1001", date_created: expect.anything() }, { number: "1002", date_created: expect.anything() }]) });
+    expect(JSON.stringify(result)).not.toContain("GUEST-KEY");
+    expect(JSON.stringify(result)).not.toContain(guest.token);
+  });
+
+  it("shows an order placed while signed in even when Swell marks it guest", async () => {
+    const fake = createFakeSwell();
+    const { product } = seedProduct(fake, { deliverables: [{ name: "Ebook", url: "https://example.com/e" }] });
+    const mine = seedGrantedOrder(fake, product.id, { order: { guest: true } });
+    fake.seed("/carts", { order_id: mine.order.id, account_logged_in: true });
+
+    const result = await accountDownloads(request(fake, { method: "GET", session: { account_id: mine.order.account_id } }));
+
+    expect(result).toMatchObject({ orders: [{ id: mine.order.id, downloads_url: expect.stringContaining(mine.token) }], guest_orders: [] });
+  });
+
+  it("drops an order that moved to another account, though its grant still names this one", async () => {
+    const fake = createFakeSwell();
+    const { product } = seedProduct(fake, { deliverables: [{ name: "Ebook", url: "https://example.com/e" }] });
+    const before = "6b0000000000000000000002";
+    seedGrantedOrder(fake, product.id, { order: { account_id: "6b0000000000000000000001" }, grant: { account_id: before } });
+
+    const result = await accountDownloads(request(fake, { method: "GET", session: { account_id: before } }));
+
+    expect(result).toEqual({ orders: [], guest_orders: [] });
+  });
 });

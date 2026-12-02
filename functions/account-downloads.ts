@@ -1,6 +1,7 @@
 import { accessToken, describeGrants, listGrants } from "./lib/grants";
 import { downloadsUrl, functionsBaseUrl } from "./lib/links";
 import { getSettings } from "./lib/settings";
+import { signedInOrders } from "./lib/signed-in";
 import type { Order, Page } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -19,6 +20,11 @@ const MAX_GRANTS = 50;
  * Call from a theme with swell.functions.get('digital_downloads', 'account-downloads').
  * Download buttons should link to each order's downloads_url, which checks
  * access and counts downloads.
+ *
+ * Only orders placed while signed in to this account show their items, keys
+ * and link, as in the storefront library (lib/library.ts). Swell lets anyone
+ * set a password on a guest account by its email, so guest and imported
+ * orders are listed by number only: their downloads go by email.
  */
 export async function get(req: SwellRequest) {
   const accountId = req.session?.account_id;
@@ -30,7 +36,7 @@ export async function get(req: SwellRequest) {
   const grants = await listGrants(req, { account_id: accountId }, MAX_GRANTS, "date_created desc");
 
   if (grants.length === 0) {
-    return { orders: [] };
+    return { orders: [], guest_orders: [] };
   }
 
   const orderIds = [...new Set(grants.map((grant) => grant.order_id))];
@@ -39,10 +45,14 @@ export async function get(req: SwellRequest) {
     limit: orderIds.length,
   });
 
-  const orders = new Map((page?.results ?? []).map((order) => [order.id, order]));
+  // The order's own account now, not the copy on the grant: an order moved to another account stops showing here
+  const owned = (page?.results ?? []).filter((order) => order.account_id === accountId);
+  const signedIn = await signedInOrders(req, owned);
+  const orders = new Map(owned.filter((order) => signedIn.has(order.id)).map((order) => [order.id, order]));
+  const shown = grants.filter((grant) => orders.has(grant.order_id));
   const settings = await getSettings(req);
   const [items, linkBase] = await Promise.all([
-    describeGrants(req, grants, orders, undefined, settings.delivery),
+    describeGrants(req, shown, orders, undefined, settings.delivery),
     functionsBaseUrl(req),
   ]);
 
@@ -55,7 +65,7 @@ export async function get(req: SwellRequest) {
         number: order.number ?? null,
         date_created: order.date_created ?? null,
         downloads_url: ((token) => (token ? downloadsUrl(linkBase, order.id, token) : null))(
-          accessToken(req, order, grants.filter((grant) => grant.order_id === order.id)),
+          accessToken(req, order, shown.filter((grant) => grant.order_id === order.id)),
         ),
         items: items
           .filter((item) => item.grant.order_id === order.id)
@@ -74,5 +84,8 @@ export async function get(req: SwellRequest) {
             license_keys: item.denial ? [] : item.license_keys,
           })),
       })),
+    guest_orders: owned
+      .filter((order) => !signedIn.has(order.id))
+      .map((order) => ({ number: order.number ?? null, date_created: order.date_created ?? null })),
   };
 }

@@ -193,6 +193,38 @@ describe("grant-access", () => {
     ]);
   });
 
+  it("does the same for a standard product sold with its subscription purchase option", async () => {
+    const { fake, product } = setup({ app: { access_days: 30 } });
+    const line = { product_id: product.id, purchase_option: { type: "subscription", plan_id: "monthly" } };
+    const first = seedOrder(fake, [line]);
+    const subscription = fake.seed("/subscriptions", {
+      order_id: first.id,
+      order_item_id: first.items[0].id,
+      product_id: product.id,
+      date_period_end: "2026-11-06T00:00:00.000Z",
+    });
+
+    await paid(fake, first);
+
+    const renewal = seedOrder(fake, [line], { subscription_id: subscription.id });
+    await paid(fake, renewal);
+
+    // One grant that follows the subscription, not a fixed 30 days; the renewal adds no access and no email
+    expect(fake.all(PATHS.grants)).toMatchObject([
+      { order_id: first.id, subscription_id: subscription.id, date_expires: null },
+    ]);
+    expect(fake.notifications).toHaveLength(1);
+  });
+
+  it("still gives a one-time purchase of the same product its own access period", async () => {
+    const { fake, product } = setup({ app: { access_days: 30 } });
+    const order = seedOrder(fake, [{ product_id: product.id, purchase_option: { type: "standard" } }]);
+
+    await paid(fake, order);
+
+    expect(fake.all(PATHS.grants)).toMatchObject([{ subscription_id: null, date_expires: expect.any(String) }]);
+  });
+
   it("ignores canceled orders", async () => {
     const { fake, product } = setup();
     const order = seedOrder(fake, [{ product_id: product.id }], { canceled: true });

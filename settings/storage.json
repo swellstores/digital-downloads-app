@@ -1,6 +1,6 @@
 {
   "label": "File storage",
-  "description": "Optional. Connect your own bucket in Cloudflare R2, Amazon S3, Backblaze B2 or Wasabi to upload files from a product's Actions menu. Files stay private, and each download gets a link that expires after 5 minutes. After saving, choose Actions → Test connection.",
+  "description": "Optional. Connect your own bucket in Cloudflare R2, Amazon S3, Backblaze B2 or Wasabi to upload files on a product's Digital delivery tab or the app's Files page. Files stay private, and each download gets a short-lived link: 5 minutes, or an hour for files over 500 MB. After saving, choose Actions → Test connection.",
   "actions": [
     {
       "id": "test_connection",
