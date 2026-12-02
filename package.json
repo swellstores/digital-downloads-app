@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit && tsc --build --noEmit test && tsc -p components/tsconfig.json && npm run typecheck --workspace frontend",
     "test": "vitest run"
   },
-  "version": "2.0.0",
+  "version": "2.0.1",
   "workspaces": [
     "frontend"
   ],

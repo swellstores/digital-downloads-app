@@ -1,5 +1,5 @@
 import type { DeliverySettings } from "./settings";
-import type { Deliverable, DigitalConfig, Grant, Order, Product } from "./types";
+import type { Deliverable, DigitalConfig, Grant, Order, OrderItem, Product } from "./types";
 
 export type Denial =
   | "revoked"
@@ -54,6 +54,18 @@ export function isDigital(config: DigitalConfig): boolean {
 
 export function isSubscriptionProduct(product: Product & { delivery?: string }): boolean {
   return product.type === "subscription" || product.delivery === "subscription";
+}
+
+/**
+ * Whether an order line is part of a subscription: the older subscription product type, a standard product sold
+ * with its subscription purchase option, or any line of a renewal order (which points at its subscription).
+ */
+export function isSubscriptionItem(
+  product: Product & { delivery?: string },
+  item: Pick<OrderItem, "purchase_option">,
+  order: Pick<Order, "subscription_id">,
+): boolean {
+  return isSubscriptionProduct(product) || item.purchase_option?.type === "subscription" || Boolean(order.subscription_id);
 }
 
 /** Deliverables without a variant apply to every variant. */

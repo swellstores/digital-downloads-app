@@ -52,7 +52,7 @@ export function seedProduct(
 
 export function seedOrder(
   fake: FakeSwell,
-  items: Array<{ product_id: string; variant_id?: string; quantity?: number; product_name?: string }>,
+  items: Array<{ product_id: string; variant_id?: string; quantity?: number; product_name?: string; purchase_option?: { type?: string; plan_id?: string } }>,
   values: Record<string, any> = {},
 ) {
   return fake.seed("/orders", {

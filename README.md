@@ -2,23 +2,23 @@
 
 Sell files, links and license keys with Swell. After someone pays, they get an email and a private downloads page with everything they bought, and their account lists every purchase. You decide how many times each item can be downloaded and for how long, and you can change or remove access at any time.
 
-**Buyers never see where your files really live.** Every download is checked first: the order must not be canceled or refunded, and must be within its limits. The download is counted, and only then is the buyer sent on. Uploaded files open through a link that stops working after 5 minutes, so a shared link is soon useless.
+**Buyers never see where your files really live.** Every download is checked first: the order must not be canceled or refunded, and must be within its limits. The download is counted, and only then is the buyer sent on. Uploaded files open through a short-lived link (5 minutes, or an hour for very large files), so a shared link is soon useless.
 
 ## On your storefront
 
-- **The downloads email and page** work for every order, whatever storefront you sell through. The page opens on the storefront the order came from, at your store's own domain. Orders placed elsewhere (a headless site, the dashboard, the API, or a storefront behind a password) link to the app's page on your swell.store address instead.
-- **"Your downloads" block.** In the Wave editor, open the Account page, choose **Add section → Apps → Your downloads**. Signed-in buyers see each product they bought once, with its files, links, license keys and devices. On an order's page, the same block shows that order only. Themes made for selling downloads, like Pennant, place it for you.
-- **"Find your downloads" block.** Put it on any page. Buyers who checked out as guests enter their email address and get their downloads links by email. The answer is the same whether or not the address bought anything.
-- **Storefront text.** Every word shoppers see in these blocks can be changed under **Settings → Storefront text** and translated for your store's languages.
+- **The downloads email and page** work for every order, whatever storefront you sell through. The page opens on the storefront the order came from: its verified domain, or its swell.store address. Orders placed elsewhere (a headless site, the dashboard, the API, or a storefront behind a password) link to the app's page on your swell.store address instead.
+- **"Your downloads" block.** In the Wave editor, open the Account page, choose **Add section → Apps → Your downloads**. Signed-in buyers see each product (and variant) they bought once, with its files, links, license keys and devices, for up to 100 purchases. On an order's page, the same block shows that order only. Themes made for selling downloads, like Pennant, place it for you.
+- **"Find your downloads" block.** Put it on a content page, such as a help page, or the account page. Buyers who checked out as guests enter their email address and get their downloads links by email. The answer is the same whether or not the address bought anything.
+- **Storefront text.** Every word shoppers see in these blocks can be changed under **Settings → Storefront text** and translated for your store's languages. The emailed downloads page is in English.
 
 Orders placed as a guest never show their files or keys in an account, because Swell lets anyone add a password to a guest's email. The account lists those orders by number, with "Email me these downloads", which goes to the order's own address.
 
 ## Setup
 
-The app's **Overview** page has a checklist for these steps.
+The app's **Overview** page has a checklist for steps 2, 3 and 5.
 
 1. **Set your defaults.** In the app's settings, under **Delivery**, choose how many downloads each item allows and for how many days. Leave either empty for no limit.
-2. **Add what you sell.** Open a product and go to its **Digital delivery** tab. Add a link (Dropbox, Google Drive, Vimeo, Notion, or any `https://` address) or upload a file. To give a file to buyers of one variant only, pick the variant. To upload many files at once, use the app's **Files** page: drop a folder, and each file is matched to its product by file name, SKU or address.
+2. **Add what you sell.** Open a product and go to its **Digital delivery** tab. Add a link (Dropbox, Google Drive, Vimeo, Notion, or any `https://` address) or upload a file. To give a file to buyers of one variant only, edit it and choose the variant under **Included with**. To upload many files at once, drop them on the app's **Files** page: each file is matched to its product by file name, SKU or address.
 3. **Optional: connect file storage** to upload files (see below).
 4. **Optional: license keys.** On the product's Digital delivery tab, turn on **Give buyers a license key**, then either generate a random key for each purchase or sell keys you import.
 5. **Place a test order.** Pay for it, open the email and the downloads page, and try a download.
@@ -36,7 +36,7 @@ The settings page masks the secret key, but your admins can show it, so use a ke
 
 - **Overview:** the setup checklist, sales and downloads at a glance, recent purchases and the most downloaded files.
 - **Files:** every file and link, with the products that deliver it and its downloads in the last 30 days. Upload, replace or add links here.
-- **Buyers:** every purchase, searchable by email, order or product, with its download log. Email the downloads again, reset download counts, extend access, replace a shared link, or revoke and restore access.
+- **Buyers:** every purchase, searchable by email or order number, with its download log. Email the downloads again, reset download counts, extend access, replace a shared link, or revoke and restore access.
 - **License keys:** every key with its status, devices and expiry.
 - **Import:** give past buyers their downloads when you move to Swell (see below).
 
@@ -45,7 +45,7 @@ The product, order and customer pages in the dashboard also show a **Digital del
 ## Moving from another platform
 
 - **Orders brought over with Migrate to Swell** are written as history, so they got no downloads. On the **Import** page, **Give access** goes through them and gives each its downloads. Buyers are emailed only if you tick **Email each buyer their downloads**.
-- **Buyers from a platform Migrate doesn't read** (Gumroad, Payhip, SendOwl and others) come from a spreadsheet (CSV) with each buyer's email, the product (its SKU, address or name), and optionally their name, purchase date and the license key they already have. Each row becomes a paid order in your store's history, with no charge and no order email, and gets its downloads. Importing the same file again adds nobody twice.
+- **Buyers from a platform Migrate doesn't read** (Gumroad, Payhip, SendOwl and others) come from a spreadsheet (CSV) with each buyer's email, the product (its SKU, address or name), and optionally their name, purchase date and the license key they already have. Each row becomes a paid order in your store's history, with no charge and no order email, and gets its downloads. Importing the same file again adds nobody twice. Imported orders count as guest orders, so they don't show in customer accounts; buyers use their email or Find your downloads.
 
 ## Selling license keys
 
@@ -69,7 +69,7 @@ Buyers always get your latest version: their access points at the file or link, 
 
 Buyers in the EU, the EEA and the UK may cancel an online purchase within 14 days, unless they ask for the download right away and accept that they lose that right. Turn on **Ask EU and UK buyers to agree before their first download** under **Delivery** to ask them. The app goes by the order's billing country (or the shipping country).
 
-Until the buyer agrees, the downloads page and their account list their files without download buttons, and license keys are held back from the email. One click on "I agree, show my downloads" unlocks everything and records when and where they agreed, which shows on the order. A buyer who doesn't agree gets their downloads after 14 days. Have your own lawyer check the wording for your store.
+Until the buyer agrees, the downloads page and their account list their files without download buttons, and license keys are held back from the email. One click on "I agree, show my downloads" unlocks everything and records when and where they agreed; the order shows the date. A buyer who doesn't agree gets their downloads after 14 days. Have your own lawyer check the wording for your store.
 
 ## Things worth knowing
 
