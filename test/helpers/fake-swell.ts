@@ -1,5 +1,3 @@
-import { vi } from "vitest";
-
 /**
  * In-memory stand-in for the parts of the Swell API this app uses: record
  * reads and writes by path, `where` with $in/$gt/$ne/$or/$and, `$inc`/`$set`/
@@ -37,6 +35,20 @@ function getPath(object: any, path: string): any {
   return path.split(".").reduce((value, key) => value?.[key], object);
 }
 
+/** A path's values, through arrays on the way (MongoDB style). */
+function pathValues(object: any, path: string): any[] {
+  let values = [object];
+
+  for (const key of path.split(".")) {
+    values = values.flatMap((value) => {
+      const next = Array.isArray(value) ? value.map((item) => item?.[key]) : [value?.[key]];
+      return next.flatMap((item) => (Array.isArray(item) ? item : [item]));
+    });
+  }
+
+  return values;
+}
+
 function setPath(object: any, path: string, value: unknown) {
   const keys = path.split(".");
   let pointer = object;
@@ -72,6 +84,7 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
     }
 
     const value = getPath(record, key);
+    const values = pathValues(record, key);
 
     if (condition === null) {
       return value === null || value === undefined;
@@ -81,11 +94,26 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
       return Object.entries(condition).every(([operator, argument]: [string, any]) => {
         switch (operator) {
           case "$in":
-            return argument.includes(value);
+            return key.includes(".") ? values.some((item) => argument.includes(item)) : argument.includes(value);
           case "$gt":
             return value > argument;
+          case "$lt":
+            return value < argument;
+          case "$gte":
+            return value >= argument;
+          case "$lte":
+            return value <= argument;
+          case "$nin":
+            return !argument.includes(value);
+          case "$regex":
+            return new RegExp(argument, (condition as any).$options ?? "").test(String(value ?? ""));
+          case "$options":
+            return true;
           case "$ne":
-            return argument === null ? value !== null && value !== undefined : value !== argument;
+            if (argument === null) {
+              return value !== null && value !== undefined;
+            }
+            return key.includes(".") ? !values.includes(argument) : value !== argument;
           case "$exists":
             // As in MongoDB, a field stored as null exists
             return (argument === true || argument === "true") === (value !== undefined);
@@ -95,7 +123,7 @@ export function matches(record: any, where: Record<string, any> = {}): boolean {
       });
     }
 
-    return value === condition;
+    return key.includes(".") ? values.includes(condition) : value === condition;
   });
 }
 
@@ -118,6 +146,10 @@ function assertNoNull(value: unknown, path = "where") {
 const UNIQUE: Record<string, string[][]> = {
   [`/apps/${APP_ID}/license-keys`]: [["key"]],
   [`/apps/${APP_ID}/grants`]: [["item_id", "order_id"]],
+  [`/apps/${APP_ID}/signing-keys`]: [["slot"]],
+  [`/apps/${APP_ID}/rate-limits`]: [["bucket"]],
+  [`/apps/${APP_ID}/sends`]: [["bucket"]],
+  [`/apps/${APP_ID}/tickets`]: [["ticket_id"]],
 };
 
 function uniqueError(field: string) {
@@ -139,7 +171,8 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
   };
 
   const split = (url: string): [string, string | null] => {
-    const match = url.match(/^(.*)\/([0-9a-f]{24})$/i);
+    // Record ids are ObjectIds, except storefronts' short ids
+    const match = url.match(/^(.*)\/([0-9a-f]{24})$/i) ?? url.match(/^(\/:storefronts)\/([A-Za-z0-9]{1,40})$/);
     return match ? [match[1], match[2]] : [url, null];
   };
 
@@ -152,9 +185,9 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
   }
 
   const api = {
-    get: vi.fn(async (url: string, query: Record<string, any> = {}) => {
+    get: (async (url: string, query: Record<string, any> = {}) => {
       if (url.startsWith("/settings/")) {
-        return { id: APP_OBJECT_ID };
+        return { id: APP_OBJECT_ID, ...clone(options.settings ?? {}) };
       }
 
       const [path, id] = split(url);
@@ -167,17 +200,29 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
 
       let results = collection(path).filter((doc) => matches(doc, query.where));
 
-      if (query.sort) {
-        const [field, direction] = String(query.sort).split(" ");
-        results = [...results].sort((a, b) =>
-          (a[field] > b[field] ? 1 : a[field] < b[field] ? -1 : 0) * (direction === "desc" ? -1 : 1),
+      // Like the API's own search, over the fields a person would type
+      if (query.search) {
+        const needle = String(query.search).toLowerCase();
+        results = results.filter((doc) =>
+          [doc.name, doc.sku, doc.slug, doc.email, doc.number, doc.key].some((value) => String(value ?? "").toLowerCase().includes(needle)),
         );
       }
 
-      return { count: results.length, results: clone(results.slice(0, query.limit ?? 15)) };
+      if (query.sort) {
+        const [field, direction] = String(query.sort).split(" ");
+        const value = (doc: Doc) => getPath(doc, field) ?? "";
+        results = [...results].sort((a, b) =>
+          (value(a) > value(b) ? 1 : value(a) < value(b) ? -1 : 0) * (direction === "desc" ? -1 : 1),
+        );
+      }
+
+      const limit = Number(query.limit ?? 15);
+      const start = (Math.max(Number(query.page ?? 1), 1) - 1) * limit;
+
+      return { count: results.length, results: clone(results.slice(start, start + limit)) };
     }),
 
-    post: vi.fn(async (url: string, data: Record<string, any>) => {
+    post: (async (url: string, data: Record<string, any>) => {
       for (const fields of UNIQUE[url] ?? []) {
         if (collection(url).some((doc) => fields.every((field) => doc[field] === data[field]))) {
           throw uniqueError(fields[0]);
@@ -187,7 +232,7 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
       return clone(seed(url, data));
     }),
 
-    put: vi.fn(async (url: string, data: Record<string, any>) => {
+    put: (async (url: string, data: Record<string, any>) => {
       const [path, id] = split(url);
       const doc = collection(path).find((candidate) => candidate.id === id);
 
@@ -195,12 +240,28 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
         throw Object.assign(new Error(`Not found: ${url}`), { status: 404 });
       }
 
+      // As in the real API, a write with `where` happens only while the record matches
+      if (data.where && !matches(doc, data.where)) {
+        return null;
+      }
+
       for (const [key, value] of Object.entries(data)) {
+        if (key === "where") {
+          continue;
+        }
         if (key === "$notify") {
           notifications.push({ path: url, ...(value as { id: string }) });
         } else if (key === "$inc") {
           for (const [field, amount] of Object.entries(value as Record<string, number>)) {
             setPath(doc, field, (getPath(doc, field) ?? 0) + amount);
+          }
+        } else if (key === "$push") {
+          for (const [field, item] of Object.entries(value as Record<string, unknown>)) {
+            setPath(doc, field, [...(getPath(doc, field) ?? []), clone(item)]);
+          }
+        } else if (key === "$pull") {
+          for (const [field, condition] of Object.entries(value as Record<string, any>)) {
+            setPath(doc, field, (getPath(doc, field) ?? []).filter((item: any) => !matches(item, condition)));
           }
         } else if (key === "$set") {
           for (const [field, replacement] of Object.entries(value as Record<string, unknown>)) {
@@ -218,12 +279,16 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
       return clone(doc);
     }),
 
-    delete: vi.fn(async () => {
-      throw new Error("fake swell: delete is not used by this app");
+    delete: (async (url: string) => {
+      const [path, id] = split(url);
+      const list = collection(path);
+      const index = list.findIndex((candidate) => candidate.id === id);
+
+      return index < 0 ? null : clone(list.splice(index, 1)[0]);
     }),
 
     // Like the real record, settings carry the installed app's id
-    settings: vi.fn(async () => ({ id: APP_OBJECT_ID, ...clone(options.settings ?? {}) })),
+    settings: (async () => ({ id: APP_OBJECT_ID, ...clone(options.settings ?? {}) })),
   };
 
   return {

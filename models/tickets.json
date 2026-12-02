@@ -1,0 +1,13 @@
+{
+  "description": "Download tickets already used. A storefront download hands the browser a ticket that works once, for 60 seconds; recording its id here, uniquely, is what makes it work only once",
+  "label": "Used ticket",
+  "plural": "Used tickets",
+  "name_field": "ticket_id",
+  "fields": {
+    "ticket_id": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    }
+  }
+}

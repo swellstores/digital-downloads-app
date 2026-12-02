@@ -22,6 +22,13 @@
           "description": "Days after purchase that downloads stay available. Leave empty to keep them available."
         }
       ]
+    },
+    {
+      "id": "eu_consent",
+      "label": "Ask EU and UK buyers to agree before their first download",
+      "type": "toggle",
+      "default": false,
+      "description": "Buyers in the EU, the EEA and the UK can cancel a purchase within 14 days. With this on, they agree to get their downloads right away and give that up, before their first download or license key. A buyer who doesn't agree gets them when the 14 days are over. Each agreement is kept with the purchase."
     }
   ]
 }

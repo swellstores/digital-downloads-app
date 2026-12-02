@@ -1,8 +1,10 @@
+import type { DeliverySettings } from "./settings";
 import type { Deliverable, DigitalConfig, Grant, Order, Product } from "./types";
 
 export type Denial =
   | "revoked"
   | "suspended"
+  | "ended"
   | "canceled"
   | "refunded"
   | "expired"
@@ -11,6 +13,7 @@ export type Denial =
 export const DENIAL_MESSAGES: Record<Denial, string> = {
   revoked: "Access to this purchase has been removed.",
   suspended: "Downloads are paused while your subscription isn't active.",
+  ended: "Your subscription has ended, so its downloads are no longer available.",
   canceled: "This order was canceled.",
   refunded: "This order was refunded.",
   expired: "Your download period has ended.",
@@ -78,7 +81,8 @@ export function grantDenial(
   }
 
   if (grant.status === "suspended") {
-    return "suspended";
+    // A canceled subscription has ended; a paused one can come back
+    return grant.reason === "subscription_canceled" ? "ended" : "suspended";
   }
 
   if (order.canceled) {
@@ -96,6 +100,37 @@ export function grantDenial(
   return null;
 }
 
+// Buyers in these countries may cancel a distance purchase within 14 days, unless they agreed to get digital
+// content right away and acknowledged that this ends that right: the EU, the EEA and the UK
+export const WITHDRAWAL_DAYS = 14;
+const WITHDRAWAL_COUNTRIES = new Set(
+  "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB".split(" "),
+);
+
+/**
+ * When the buyer must agree to immediate access before this purchase's first download or license key: the day
+ * the 14 days are over, when it unlocks by itself. Null when nothing is asked: the store hasn't turned this on,
+ * the order isn't from one of those countries, the buyer already agreed, or they already downloaded (a purchase
+ * from before the store turned this on).
+ */
+export function consentUntil(
+  settings: Pick<DeliverySettings, "eu_consent"> | null | undefined,
+  grant: Pick<Grant, "date_consent" | "date_last_download">,
+  order: Pick<Order, "billing" | "shipping" | "date_created">,
+  now = new Date(),
+): string | null {
+  if (!settings?.eu_consent || grant.date_consent || grant.date_last_download || !order.date_created) {
+    return null;
+  }
+
+  const country = (order.billing?.country ?? order.shipping?.country ?? "").toUpperCase();
+  const until = new Date(new Date(order.date_created).getTime() + WITHDRAWAL_DAYS * DAY_MS);
+
+  return WITHDRAWAL_COUNTRIES.has(country) && until > now ? until.toISOString() : null;
+}
+
+export const CONSENT_NEEDED = "Agree to immediate access first, on your downloads page.";
+
 /** Downloads left for one deliverable, or null when unlimited. */
 export function downloadsLeft(grant: Grant, deliverableId: string): number | null {
   if (!grant.download_limit) {
@@ -107,6 +142,15 @@ export function downloadsLeft(grant: Grant, deliverableId: string): number | nul
   return Math.max(grant.download_limit - used, 0);
 }
 
+// Downloading the same file again this soon is a retry, not another download
+export const RETRY_WINDOW_MS = 30 * 60_000;
+
+/** Whether the buyer downloaded this file in the last 30 minutes, so another try is a retry. */
+export function isRetry(grant: Grant, deliverableId: string, now = new Date()): boolean {
+  const last = grant.last_downloads?.[deliverableId];
+  return Boolean(last && now.getTime() - new Date(last).getTime() < RETRY_WINDOW_MS);
+}
+
 export function downloadDenial(
   grant: Grant,
   order: Pick<Order, "canceled" | "refunded">,
@@ -115,7 +159,8 @@ export function downloadDenial(
 ): Denial | null {
   return (
     grantDenial(grant, order, now) ??
-    (downloadsLeft(grant, deliverableId) === 0 ? "limit" : null)
+    // A retry of the last download still works when the limit is reached
+    (downloadsLeft(grant, deliverableId) === 0 && !isRetry(grant, deliverableId, now) ? "limit" : null)
   );
 }
 

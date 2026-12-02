@@ -1,4 +1,4 @@
-import { countAvailable } from "./lib/licenses";
+import { countAvailable, findRenewableKey } from "./lib/licenses";
 import type { OrderItem, Page, Product } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -31,7 +31,7 @@ export default async function (req: SwellRequest) {
       [`$app.${req.appId}.license_enabled`]: true,
       [`$app.${req.appId}.license_source`]: "pool",
     },
-    fields: "id,name",
+    fields: `id,name,$app.${req.appId}.license_renewal`,
     limit: productIds.length,
   });
 
@@ -45,18 +45,34 @@ export default async function (req: SwellRequest) {
       }
     }
 
-    for (const [variantId, quantity] of needed) {
-      const available = await countAvailable(req, product.id, variantId || null);
-
-      if (available < quantity) {
-        throw req.reject(
-          "license_keys_sold_out",
-          available > 0
-            ? `Only ${available} of ${product.name} left.`
-            : `${product.name} is sold out.`,
-          { status: 409 },
-        );
+    // A customer renewing keeps their key, so one unit needs no new one
+    if ((product as any).$app?.[req.appId!]?.license_renewal === "extend" && req.data.account_id) {
+      for (const [variantId, quantity] of needed) {
+        if (quantity > 0 && (await findRenewableKey(req, req.data.account_id, product.id, variantId || null))) {
+          needed.set(variantId, quantity - 1);
+        }
       }
+    }
+
+    // Keys for one variant serve only it; keys for any variant are shared, so
+    // they're counted once for the whole cart, not once per variant
+    const shared = await countAvailable(req, product.id, null);
+    let sharedNeeded = 0;
+
+    for (const [variantId, quantity] of needed) {
+      const own = variantId ? (await countAvailable(req, product.id, variantId)) - shared : 0;
+      sharedNeeded += Math.max(quantity - own, 0);
+    }
+
+    if (sharedNeeded > shared) {
+      const total = [...needed.values()].reduce((sum, quantity) => sum + quantity, 0);
+      const available = total - (sharedNeeded - shared);
+
+      throw req.reject(
+        "license_keys_sold_out",
+        available > 0 ? `Only ${available} of ${product.name} left.` : `${product.name} is sold out.`,
+        { status: 409 },
+      );
     }
   }
 }

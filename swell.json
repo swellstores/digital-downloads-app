@@ -4,7 +4,10 @@
 	"id": "digital_downloads",
 	"name": "Digital Downloads",
 	"type": "admin",
-	"version": "1.0.10",
+	"version": "2.0.0",
+	"frontend": {
+		"hosting": "managed"
+	},
 	"support_email": "support@swell.is",
 	"documentation_url": "https://developers.swell.is/app-guides/digital-downloads",
 	"permissions": [],
@@ -33,5 +36,454 @@
 			"description": "Generate keys or sell your own, with activation limits and expiry. Orders stop when imported keys run out, and an API checks each key.",
 			"image_src": "assets/screenshots/4-license-keys.png"
 		}
-	]
+	],
+	"storefront": {
+		"embeds": {
+			"version": 1,
+			"blocks": [
+				{
+					"id": "downloads",
+					"label": "Your downloads",
+					"description": "The customer's files, links and license keys, with Download buttons. On the account page it lists every purchase; on an order's page, that order's.",
+					"icon": "download",
+					"pages": [
+						"account"
+					],
+					"props": [
+						{
+							"id": "heading",
+							"type": "text",
+							"label": "Heading",
+							"description": "Leave empty for the heading in Storefront text"
+						}
+					]
+				},
+				{
+					"id": "find_downloads",
+					"label": "Find your downloads",
+					"description": "For shoppers who bought without an account: they enter their email address and get links to their downloads by email.",
+					"icon": "mail",
+					"pages": [
+						"content",
+						"account"
+					],
+					"props": [
+						{
+							"id": "heading",
+							"type": "text",
+							"label": "Heading",
+							"description": "Leave empty for the heading in Storefront text"
+						}
+					]
+				}
+			],
+			"script": "frontend://embed.js?v=1",
+			"integrity": "auto"
+		},
+		"data": [
+			{
+				"id": "downloads",
+				"label": "Your downloads",
+				"description": "The signed-in customer's purchases: files, links, license keys and devices, one entry per product. Holds no file addresses; download buttons post the download action.",
+				"scope": "account",
+				"from": {
+					"function": "storefront"
+				},
+				"cache": 0,
+				"sample": {
+					"products": [
+						{
+							"product_id": "5f8f8c1b2c3d4e5f60718201",
+							"variant_id": null,
+							"name": "Lightroom Presets",
+							"variant": null,
+							"status": "active",
+							"status_text": null,
+							"date_expires": null,
+							"consent_until": null,
+							"consent_order": null,
+							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
+							"orders": [
+								{
+									"number": "100042",
+									"date": "2026-11-02T15:04:00.000Z"
+								}
+							],
+							"files": [
+								{
+									"id": "5f8f8c1b2c3d4e5f60718211",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Presets",
+									"version": "2.1",
+									"kind": "file",
+									"type": "ZIP",
+									"size": 48234496,
+									"downloads_left": 4,
+									"viewable": false,
+									"status": "active"
+								},
+								{
+									"id": "5f8f8c1b2c3d4e5f60718212",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Quick-start guide",
+									"version": null,
+									"kind": "file",
+									"type": "PDF",
+									"size": 2202009,
+									"downloads_left": 4,
+									"viewable": true,
+									"status": "active"
+								}
+							],
+							"keys": []
+						},
+						{
+							"product_id": "5f8f8c1b2c3d4e5f60718202",
+							"variant_id": "5f8f8c1b2c3d4e5f60718203",
+							"name": "Pixel Plugin",
+							"variant": "Business",
+							"status": "active",
+							"status_text": null,
+							"date_expires": "2027-11-02T15:04:00.000Z",
+							"consent_until": null,
+							"consent_order": null,
+							"instructions": null,
+							"orders": [
+								{
+									"number": "100031",
+									"date": "2026-10-12T09:30:00.000Z"
+								}
+							],
+							"files": [
+								{
+									"id": "5f8f8c1b2c3d4e5f60718213",
+									"grant_id": "5f8f8c1b2c3d4e5f60718222",
+									"name": "Pixel Plugin for WordPress",
+									"version": "3.4.0",
+									"kind": "file",
+									"type": "ZIP",
+									"size": 5452595,
+									"downloads_left": null,
+									"viewable": false,
+									"status": "active"
+								}
+							],
+							"keys": [
+								{
+									"key": "7KQ2M-XW9PD-3HT8N-R4VBC",
+									"status": "assigned",
+									"tier": "Business",
+									"date_expires": "2027-11-02T15:04:00.000Z",
+									"activation_limit": 5,
+									"activations_used": 2,
+									"devices": [
+										{
+											"instance_id": "shop.example",
+											"name": "Main shop"
+										},
+										{
+											"instance_id": "staging.shop.example",
+											"name": null
+										}
+									]
+								}
+							]
+						}
+					],
+					"guest_orders": [],
+					"more": false
+				}
+			},
+			{
+				"id": "order",
+				"label": "An order's downloads",
+				"description": "The thank-you page's data: the order's files and license keys, for 24 hours after it was placed. state: ready, preparing (check again shortly), awaiting_payment, closed or none. Holds no file addresses; buttons post order_download with the page's checkout id.",
+				"scope": "page",
+				"from": {
+					"function": "storefront"
+				},
+				"cache": 0,
+				"sample": {
+					"state": "ready",
+					"order": {
+						"number": "100042"
+					},
+					"products": [
+						{
+							"product_id": "5f8f8c1b2c3d4e5f60718201",
+							"variant_id": null,
+							"name": "Lightroom Presets",
+							"variant": null,
+							"status": "active",
+							"status_text": null,
+							"date_expires": null,
+							"consent_until": null,
+							"consent_order": null,
+							"instructions": "Unzip the file, then in Lightroom choose Presets › Import.",
+							"orders": [
+								{
+									"number": "100042",
+									"date": "2026-11-02T15:04:00.000Z"
+								}
+							],
+							"files": [
+								{
+									"id": "5f8f8c1b2c3d4e5f60718211",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Presets",
+									"version": "2.1",
+									"kind": "file",
+									"type": "ZIP",
+									"size": 48234496,
+									"downloads_left": 4,
+									"viewable": false,
+									"status": "active"
+								},
+								{
+									"id": "5f8f8c1b2c3d4e5f60718212",
+									"grant_id": "5f8f8c1b2c3d4e5f60718221",
+									"name": "Quick-start guide",
+									"version": null,
+									"kind": "file",
+									"type": "PDF",
+									"size": 2202009,
+									"downloads_left": 4,
+									"viewable": true,
+									"status": "active"
+								}
+							],
+							"keys": []
+						}
+					],
+					"more": false
+				}
+			}
+		],
+		"actions": [
+			{
+				"id": "download",
+				"label": "Download a file",
+				"description": "Checks access, counts the download (not a retry within 30 minutes), then sends the browser to the file",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			},
+			{
+				"id": "view",
+				"label": "View a file in the browser",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			},
+			{
+				"id": "remove_device",
+				"label": "Remove a device from a license key",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "key",
+						"type": "hidden",
+						"required": true,
+						"max": 200
+					},
+					{
+						"id": "device",
+						"type": "hidden",
+						"required": true,
+						"max": 200
+					}
+				],
+				"effects": [
+					"message",
+					"reload"
+				]
+			},
+			{
+				"id": "resend_email",
+				"label": "Email me these downloads",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "order",
+						"type": "hidden",
+						"required": true,
+						"max": 40
+					}
+				],
+				"effects": [
+					"message"
+				]
+			},
+			{
+				"id": "find_downloads",
+				"label": "Find your downloads",
+				"description": "Guests enter their email and get their downloads links by email",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "email",
+						"type": "email",
+						"required": true
+					}
+				],
+				"effects": [
+					"message"
+				]
+			},
+			{
+				"id": "order_download",
+				"label": "Download a file from the thank-you page",
+				"description": "For the buyer who just paid, signed in or not: checks the order by its checkout id, counts the download, then sends the browser to the file",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					},
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			},
+			{
+				"id": "order_view",
+				"label": "View a file from the thank-you page",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					},
+					{
+						"id": "grant",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					},
+					{
+						"id": "file",
+						"type": "hidden",
+						"required": true,
+						"max": 24
+					}
+				],
+				"effects": [
+					"redirect",
+					"message"
+				]
+			},
+			{
+				"id": "agree",
+				"label": "Agree to immediate access",
+				"description": "For orders from the EU, the EEA and the UK when the store asks: the buyer agrees to get their downloads right away, which ends their 14-day right to cancel. Shown for a product whose status is consent, with its consent_order.",
+				"function": "storefront",
+				"requires": "account",
+				"fields": [
+					{
+						"id": "order",
+						"type": "hidden",
+						"required": true,
+						"max": 40
+					}
+				],
+				"effects": [
+					"message",
+					"reload"
+				]
+			},
+			{
+				"id": "order_agree",
+				"label": "Agree to immediate access on the thank-you page",
+				"function": "storefront",
+				"requires": "none",
+				"fields": [
+					{
+						"id": "checkout",
+						"type": "hidden",
+						"required": true,
+						"max": 32
+					}
+				],
+				"effects": [
+					"message",
+					"reload"
+				]
+			}
+		],
+		"pages": [
+			{
+				"id": "order",
+				"label": "Order downloads",
+				"path": "/downloads/order/:checkout",
+				"params": {
+					"checkout": "slug"
+				},
+				"requires": "none",
+				"data": [
+					"order"
+				],
+				"primary": "order",
+				"sample": {
+					"checkout": "0123456789abcdef0123456789abcdef"
+				},
+				"index": false
+			}
+		]
+	}
 }

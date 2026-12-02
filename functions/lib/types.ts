@@ -11,6 +11,12 @@ export interface Deliverable {
   variant_id?: string | null;
   version?: string | null;
   date_updated?: string;
+  package?: boolean;
+  platform?: string | null;
+  changelog?: string | null;
+  requires?: string | null;
+  requires_php?: string | null;
+  tested?: string | null;
 }
 
 /** A product's `$app.digital_downloads` values, with deliverables loaded. */
@@ -23,6 +29,11 @@ export interface DigitalConfig {
   license_pattern?: string | null;
   license_activation_limit?: number | null;
   license_valid_days?: number | null;
+  license_tiers?: Array<{ variant_id: string; activation_limit?: number | null }> | null;
+  license_seats_from_quantity?: boolean;
+  license_renewal?: "new_key" | "extend";
+  /** A "How to use this" note shown to buyers with their downloads */
+  instructions?: string | null;
 }
 
 export interface Product {
@@ -32,6 +43,16 @@ export interface Product {
   $app?: Record<string, any>;
 }
 
+export interface BundleItem {
+  id: string;
+  product_id: string;
+  variant_id?: string | null;
+  quantity?: number;
+  quantity_total?: number;
+  product_name?: string;
+  variant?: { name?: string } | null;
+}
+
 export interface OrderItem {
   id: string;
   product_id: string;
@@ -39,6 +60,11 @@ export interface OrderItem {
   quantity: number;
   product_name?: string;
   variant?: { name?: string } | null;
+  bundle_items?: BundleItem[] | null;
+  /** For a product delivered inside a bundle: the bundle's own line */
+  bundle_line_id?: string;
+  quantity_canceled?: number;
+  quantity_returned?: number;
 }
 
 export interface Order {
@@ -53,6 +79,10 @@ export interface Order {
   canceled?: boolean;
   refunded?: boolean;
   date_created?: string;
+  /** The sales channel that created the order: `storefront_id` names the storefront it was placed in */
+  channel?: { type?: string; source?: string; storefront_id?: string | null } | null;
+  billing?: { country?: string | null } | null;
+  shipping?: { country?: string | null } | null;
   account?: { email?: string; first_name?: string; name?: string } | null;
   $app?: Record<string, any>;
 }
@@ -82,9 +112,14 @@ export interface Grant {
   status: GrantStatus;
   reason?: string | null;
   download_counts?: Record<string, number> | null;
+  /** When each file was last downloaded, for the retry window */
+  last_downloads?: Record<string, string> | null;
   download_limit?: number | null;
   date_expires?: string | null;
   date_last_download?: string | null;
+  /** When the buyer agreed to immediate access, giving up their right to cancel, and where */
+  date_consent?: string | null;
+  consent_place?: string | null;
   date_created?: string;
 }
 
@@ -97,6 +132,10 @@ export interface Activation {
 export interface LicenseKey {
   id: string;
   key: string;
+  /** The key without spaces, in upper case: what lookups match */
+  key_lookup?: string | null;
+  /** Why the key was revoked: "order" when its whole order was, else on its own */
+  reason?: string | null;
   product_id: string;
   variant_id?: string | null;
   source: "generated" | "pool";
@@ -108,6 +147,12 @@ export interface LicenseKey {
   account_id?: string | null;
   subscription_id?: string | null;
   activation_limit?: number | null;
+  /** How many activations the key holds, kept beside them so a conditional write can check the limit */
+  activation_count?: number | null;
+  /** Units this key covers; its limit is the variant's limit times this */
+  seats?: number | null;
+  /** The variant name it was sold as */
+  tier?: string | null;
   activations?: Activation[] | null;
   date_assigned?: string | null;
   date_expires?: string | null;

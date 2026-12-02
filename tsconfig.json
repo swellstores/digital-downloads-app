@@ -12,8 +12,10 @@
     ]
   },
   "exclude": [
-    "node_modules",
+    "components",
+    "dev",
     "frontend",
+    "node_modules",
     "test",
     "vitest.config.mts"
   ]

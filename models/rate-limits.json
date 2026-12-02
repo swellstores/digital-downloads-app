@@ -1,0 +1,18 @@
+{
+  "description": "Counts of failed license API calls per minute. Too many unknown keys in a minute means someone is guessing keys, and the API answers only already activated devices for a minute",
+  "label": "Rate limit",
+  "plural": "Rate limits",
+  "name_field": "bucket",
+  "fields": {
+    "bucket": {
+      "type": "string",
+      "required": true,
+      "unique": true,
+      "description": "What is counted and the minute, e.g. not_found:29480131"
+    },
+    "count": {
+      "type": "int",
+      "default": 0
+    }
+  }
+}

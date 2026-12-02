@@ -31,7 +31,60 @@ async function installedAppId(req: SwellRequest): Promise<string> {
     .get("Swell-Function-Name")
     ?.match(/^[a-z]+_([0-9a-f]{24})_/i)?.[1];
 
-  return fromScript ?? req.appId;
+  return fromScript ?? req.appId ?? "";
+}
+
+interface StorefrontRecord {
+  slug?: string;
+  hosting?: { password_enabled?: boolean } | null;
+  settings?: { proxy?: boolean } | null;
+  primary_verified_domain?: { name?: string } | null;
+}
+
+const SLUG = /^[a-z0-9-]{1,100}$/;
+const HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+
+/**
+ * Base URL of this app's pages on a storefront's own address: its verified domain, else its swell.store address
+ * (which also opens the right environment, so a test order's link works on the test store). The page is the
+ * app's frontend behind Swell's app proxy. Null when that address can't serve it: an unknown storefront, one
+ * behind a password (every path asks for it), or one that sends its visitors to a site hosted elsewhere.
+ */
+export async function storefrontAppUrl(req: SwellRequest, storefrontId?: string | null): Promise<string | null> {
+  if (typeof storefrontId !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(storefrontId)) {
+    return null;
+  }
+
+  const storefront: StorefrontRecord | null = await req.swell
+    .get(`/:storefronts/${storefrontId}`, {
+      fields: "slug,hosting.password_enabled,settings.proxy,primary_verified_domain",
+      expand: "primary_verified_domain",
+    })
+    .catch(() => null);
+
+  if (!storefront?.slug || storefront.hosting?.password_enabled || storefront.settings?.proxy === false) {
+    return null;
+  }
+
+  const domain = storefront.primary_verified_domain?.name?.toLowerCase();
+  // The store's dashboard address names the platform's domain (swell.store, or a local one)
+  const platform = req.store.admin_url ? new URL(req.store.admin_url).hostname.split(".").slice(1).join(".") : "swell.store";
+  const host = domain && HOST.test(domain) ? domain : SLUG.test(storefront.slug) && HOST.test(platform) ? `${storefront.slug}.${platform}` : null;
+
+  return host ? `https://${host}/.swell/apps/${req.appId}` : null;
+}
+
+/**
+ * Where an order's emailed downloads link opens: the downloads page on the storefront it was bought in, else
+ * the app's function on the store's swell.store address (headless stores, orders from the dashboard or the API).
+ * Both answer at <base>/downloads.
+ */
+export async function downloadsBase(
+  req: SwellRequest,
+  storefrontId?: string | null,
+  appObjectId?: string | null,
+): Promise<string> {
+  return (await storefrontAppUrl(req, storefrontId)) ?? functionsBaseUrl(req, appObjectId);
 }
 
 export function downloadsUrl(base: string, orderId: string, token: string): string {

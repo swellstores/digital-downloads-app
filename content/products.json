@@ -2,55 +2,16 @@
   "collection": "products",
   "fields": [
     {
-      "id": "deliverables",
+      "id": "files_panel",
       "label": "Files and links",
-      "type": "collection",
-      "item_label": "name",
-      "description": "What buyers get after paying. Links go straight to their URL; to upload files, connect a bucket in the app's File storage settings, then use Actions → Upload files.",
-      "fields": [
-        {
-          "id": "name",
-          "label": "Name",
-          "type": "text",
-          "required": true,
-          "admin_span": 2,
-          "description": "Shown to the buyer"
-        },
-        {
-          "id": "version",
-          "label": "Version",
-          "type": "text",
-          "admin_span": 2,
-          "placeholder": "Optional, e.g. 2.1"
-        },
-        {
-          "id": "url",
-          "label": "URL",
-          "type": "url",
-          "placeholder": "https://",
-          "description": "Dropbox, Google Drive, Vimeo, Notion or any https link. Buyers see it after clicking Open on their downloads page.",
-          "conditions": {
-            "source": { "$ne": "bucket" }
-          }
-        },
-        {
-          "id": "filename",
-          "label": "File",
-          "type": "text",
-          "readonly": true,
-          "description": "Replace it with Actions → Upload files",
-          "conditions": {
-            "source": "bucket"
-          }
-        },
-        {
-          "id": "variant",
-          "label": "Variant",
-          "type": "variant_lookup",
-          "key": "variant_id",
-          "description": "Leave empty to include this with every variant. For two variants, add a row for each."
-        }
-      ]
+      "type": "component",
+      "component": "ProductFiles"
+    },
+    {
+      "id": "instructions",
+      "label": "How to use this",
+      "type": "long_text",
+      "description": "Buyers see this with their downloads: on their downloads page, the thank-you page and in the email. For example, how to install presets, fonts or a plugin."
     },
     {
       "id": "download_limit",
@@ -119,6 +80,29 @@
       "conditions": {
         "license_enabled": true
       }
+    },
+    {
+      "id": "license_seats_from_quantity",
+      "label": "One key for the whole quantity",
+      "type": "toggle",
+      "description": "Buying 3 gives one key that works on 3 times the activations, instead of 3 keys.",
+      "conditions": {
+        "license_enabled": true,
+        "license_source": "generate"
+      }
+    },
+    {
+      "id": "license_renewal",
+      "label": "When a customer buys again",
+      "type": "radio",
+      "default": "new_key",
+      "options": [
+        { "value": "new_key", "label": "Give them a new key" },
+        { "value": "extend", "label": "Extend the key they have (for renewals)" }
+      ],
+      "conditions": {
+        "license_enabled": true
+      }
     }
   ],
   "views": [
@@ -129,7 +113,8 @@
           "id": "digital_delivery",
           "label": "Digital delivery",
           "fields": [
-            { "id": "deliverables" },
+            { "id": "files_panel" },
+            { "id": "instructions" },
             {
               "type": "field_row",
               "fields": [{ "id": "download_limit" }, { "id": "access_days" }]
@@ -140,17 +125,13 @@
             {
               "type": "field_row",
               "fields": [{ "id": "license_activation_limit" }, { "id": "license_valid_days" }]
-            }
+            },
+            { "id": "license_seats_from_quantity" },
+            { "id": "license_renewal" }
           ]
         }
       ],
       "extra_actions": [
-        {
-          "id": "upload_files",
-          "label": "Upload files",
-          "link": "frontend://upload/{id}",
-          "hint": "Upload files for buyers to download, into your connected bucket"
-        },
         {
           "id": "import_keys",
           "label": "Import license keys",

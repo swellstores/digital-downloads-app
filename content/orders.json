@@ -31,29 +31,13 @@
       "label": "License keys missing",
       "type": "integer",
       "readonly": true,
-      "description": "The key pool ran out before this order got all its keys. Import more keys on the product, then choose Actions → Resend downloads email."
+      "description": "The product's imported keys ran out before this order got all its keys. Import more keys on the product, then choose Actions → Resend downloads email."
     },
     {
-      "id": "grants",
+      "id": "downloads_panel",
       "label": "Items",
-      "type": "collection",
-      "collection": "grants",
-      "link": {
-        "params": {
-          "order_id": "id"
-        }
-      }
-    },
-    {
-      "id": "license_keys",
-      "label": "License keys",
-      "type": "collection",
-      "collection": "license-keys",
-      "link": {
-        "params": {
-          "order_id": "id"
-        }
-      }
+      "type": "component",
+      "component": "OrderDownloads"
     }
   ],
   "views": [
@@ -66,17 +50,17 @@
           "fields": [
             {
               "type": "field_row",
+              "conditions": { "access_status": { "$ne": null } },
               "fields": [{ "id": "access_status" }, { "id": "date_granted" }]
             },
-            { "id": "downloads_url" },
+            { "id": "downloads_url", "conditions": { "access_status": { "$ne": null } } },
             {
               "id": "keys_missing",
               "conditions": {
                 "keys_missing": { "$gt": 0 }
               }
             },
-            { "id": "grants" },
-            { "id": "license_keys" }
+            { "id": "downloads_panel" }
           ]
         }
       ],

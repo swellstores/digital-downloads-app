@@ -14,7 +14,10 @@
         },
         "source": {
           "type": "string",
-          "enum": ["link", "bucket"],
+          "enum": [
+            "link",
+            "bucket"
+          ],
           "default": "link",
           "description": "link: an external URL. bucket: a file uploaded to the store's own S3-compatible bucket"
         },
@@ -50,6 +53,39 @@
         "version": {
           "type": "string",
           "description": "Optional version label shown to buyers, e.g. 2.1"
+        },
+        "package": {
+          "type": "bool",
+          "default": false,
+          "description": "The software package the license API's update check offers. Its version must be semantic, like 2.1.0"
+        },
+        "platform": {
+          "type": "string",
+          "description": "For a package: the platform it's for, like wordpress, windows or mac. Empty means any"
+        },
+        "changelog": {
+          "type": "string",
+          "description": "For a package: what changed in this version, shown by update checks"
+        },
+        "requires": {
+          "type": "string",
+          "description": "For a WordPress package: the lowest WordPress version it needs"
+        },
+        "requires_php": {
+          "type": "string",
+          "description": "For a WordPress package: the lowest PHP version it needs"
+        },
+        "tested": {
+          "type": "string",
+          "description": "For a WordPress package: the highest WordPress version it was tested with"
+        },
+        "sort": {
+          "type": "int",
+          "description": "Position among the product's files, lowest first: the order buyers see them in"
+        },
+        "date_updated": {
+          "type": "date",
+          "description": "When the file or link was added or last changed"
         }
       }
     },
@@ -70,7 +106,10 @@
     },
     "license_source": {
       "type": "string",
-      "enum": ["generate", "pool"],
+      "enum": [
+        "generate",
+        "pool"
+      ],
       "default": "generate",
       "description": "generate: create a random key per purchase. pool: hand out keys you imported, and stop sales when none are left"
     },
@@ -92,6 +131,40 @@
       "type": "int",
       "min": 1,
       "description": "Days a key stays valid after purchase. Empty means it never expires"
+    },
+    "license_tiers": {
+      "type": "array",
+      "value_type": "object",
+      "description": "Activations per key for each variant, e.g. Personal 1 site and Business 5. A variant not listed uses license_activation_limit",
+      "fields": {
+        "variant_id": {
+          "type": "objectid",
+          "required": true
+        },
+        "activation_limit": {
+          "type": "int",
+          "min": 1,
+          "description": "Empty means unlimited"
+        }
+      }
+    },
+    "license_seats_from_quantity": {
+      "type": "bool",
+      "default": false,
+      "description": "Give one key per purchase whose activations are the limit times the quantity bought, instead of one key per unit. Generated keys only"
+    },
+    "license_renewal": {
+      "type": "string",
+      "enum": [
+        "new_key",
+        "extend"
+      ],
+      "default": "new_key",
+      "description": "new_key: every purchase gets its own key. extend: a customer who buys again keeps their key, valid for another license_valid_days from today or from its expiry, whichever is later"
+    },
+    "instructions": {
+      "type": "string",
+      "description": "How to use this purchase (installing presets, fonts or a plugin). Shown to buyers on their downloads, the thank-you page and in the email"
     }
   }
 }

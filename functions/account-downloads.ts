@@ -1,5 +1,6 @@
 import { accessToken, describeGrants, listGrants } from "./lib/grants";
 import { downloadsUrl, functionsBaseUrl } from "./lib/links";
+import { getSettings } from "./lib/settings";
 import type { Order, Page } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -39,7 +40,11 @@ export async function get(req: SwellRequest) {
   });
 
   const orders = new Map((page?.results ?? []).map((order) => [order.id, order]));
-  const [items, linkBase] = await Promise.all([describeGrants(req, grants, orders), functionsBaseUrl(req)]);
+  const settings = await getSettings(req);
+  const [items, linkBase] = await Promise.all([
+    describeGrants(req, grants, orders, undefined, settings.delivery),
+    functionsBaseUrl(req),
+  ]);
 
   return {
     orders: orderIds
@@ -58,7 +63,7 @@ export async function get(req: SwellRequest) {
             product_id: item.grant.product_id,
             product_name: item.product_name,
             variant_name: item.variant_name,
-            status: item.denial ?? "active",
+            status: item.denial ?? (item.consent_until ? "consent" : "active"),
             date_expires: item.grant.date_expires ?? null,
             deliverables: item.deliverables.map(({ id, name, version, downloads_left }) => ({
               id,

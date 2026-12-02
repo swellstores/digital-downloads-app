@@ -32,10 +32,25 @@
       "type": "string"
     },
     "ip": {
-      "type": "string"
+      "type": "string",
+      "description": "No longer recorded: app functions get no client address they can trust"
     },
     "user_agent": {
       "type": "string"
+    },
+    "place": {
+      "type": "string",
+      "enum": [
+        "email_page",
+        "account",
+        "confirmation",
+        "update"
+      ],
+      "description": "Where the buyer downloaded from"
+    },
+    "retry": {
+      "type": "bool",
+      "description": "Downloaded again within 30 minutes, so it didn't count against the limit"
     }
   }
 }

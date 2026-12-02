@@ -1,5 +1,6 @@
 import {
   addDays,
+  consentUntil,
   deliverablesForVariant,
   downloadDenial,
   downloadsLeft,
@@ -10,9 +11,9 @@ import {
 } from "./access";
 import { loadCatalog, type CatalogEntry } from "./catalog";
 import { isUniqueViolation } from "./errors";
-import { issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
-import { downloadsUrl, functionsBaseUrl } from "./links";
-import { getSettings } from "./settings";
+import { adoptKeys, issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
+import { downloadsBase, downloadsUrl } from "./links";
+import { getSettings, type DeliverySettings } from "./settings";
 import { randomToken } from "./tokens";
 import { mapLimit } from "./util";
 import type {
@@ -66,11 +67,11 @@ export function accessToken(req: SwellRequest, order: Order | null, grants: Gran
 /** The order's downloads page, built from the token so it doesn't depend on the order's copy. */
 export async function orderDownloadsUrl(
   req: SwellRequest,
-  orderId: string,
+  order: Pick<Order, "id" | "channel">,
   token: string,
   appObjectId?: string | null,
 ): Promise<string> {
-  return downloadsUrl(await functionsBaseUrl(req, appObjectId), orderId, token);
+  return downloadsUrl(await downloadsBase(req, order.channel?.storefront_id, appObjectId), order.id, token);
 }
 
 export interface GrantResult {
@@ -87,6 +88,12 @@ export interface GrantOptions {
    * for this order, `always` to resend. Never sent while access is revoked.
    */
   notify?: "if_new" | "always";
+  /**
+   * License keys the buyer already holds, by order item id, for purchases
+   * brought over from another platform: they keep their keys instead of
+   * getting new ones.
+   */
+  keys?: Record<string, string[]>;
 }
 
 /**
@@ -100,7 +107,8 @@ export async function grantOrder(
   order: Order,
   options: GrantOptions = {},
 ): Promise<GrantResult | null> {
-  const items = order.items ?? [];
+  // A bundle's products are delivered one by one, each as its own line
+  const items = deliveryLines(order);
 
   // Functions time out after 10 seconds, so independent reads go out together
   const [catalog, settings, existing] = await Promise.all([
@@ -168,6 +176,12 @@ export async function grantOrder(
       });
     }
 
+    const brought = (newGrant && grant && options.keys?.[item.id]) || [];
+
+    if (grant && brought.length > 0) {
+      await adoptKeys(req, grant, config, brought, item.variant?.name ?? null);
+    }
+
     if (grant && config.license_enabled && grant.status === "active") {
       const { issued, missing } = await issueKeys(
         req,
@@ -175,14 +189,18 @@ export async function grantOrder(
         config,
         item.quantity,
         subscription,
-        newGrant,
+        // With keys brought over, the count of keys still owed starts from them
+        newGrant && brought.length === 0,
+        settings.licenses.grace_days ?? 0,
+        item.variant?.name ?? null,
       );
 
       keysMissing += missing;
 
       if (config.license_source === "pool") {
-        const use = poolUse.get(item.product_id) ?? { claimed: 0, missing: 0 };
-        poolUse.set(item.product_id, {
+        const poolKey = `${item.product_id}|${item.variant_id ?? ""}`;
+        const use = poolUse.get(poolKey) ?? { claimed: 0, missing: 0 };
+        poolUse.set(poolKey, {
           claimed: use.claimed + issued,
           missing: use.missing + missing,
         });
@@ -222,14 +240,41 @@ export async function grantOrder(
       token,
       { access_status: accessStatus, keys_missing: keysMissing || null },
       settings.id,
-      notify ? { grants, catalog } : undefined,
+      notify ? { grants, catalog, delivery: settings.delivery } : undefined,
     ),
-    ...[...poolUse].map(([productId, use]) =>
-      warnIfLow(req, productId, use, settings.licenses.low_stock_threshold, order.number),
-    ),
+    ...[...poolUse].map(([poolKey, use]) => {
+      const [productId, variantId] = poolKey.split("|");
+      return warnIfLow(req, productId, variantId || null, use, settings.licenses.low_stock_threshold, order.number);
+    }),
   ]);
 
   return { grants, keysMissing, access, notified: notify };
+}
+
+/**
+ * The order's lines as the app delivers them: each line, and each product
+ * inside a bundle line (keyed by the bundle item's own id), still owed after
+ * cancellations and returns.
+ */
+export function deliveryLines(order: Order): OrderItem[] {
+  return (order.items ?? []).flatMap((item) => {
+    const bundled = (item.bundle_items ?? []).map((part) => ({
+      id: part.id,
+      product_id: part.product_id,
+      variant_id: part.variant_id ?? null,
+      quantity: part.quantity_total ?? (part.quantity ?? 1) * (item.quantity ?? 1),
+      product_name: part.product_name ?? undefined,
+      variant: part.variant ?? null,
+      bundle_line_id: item.id,
+    }));
+
+    return [item, ...bundled];
+  });
+}
+
+/** Units of a line no longer owed: canceled or returned. */
+export function linesRemoved(item: OrderItem): number {
+  return (item.quantity_canceled ?? 0) + (item.quantity_returned ?? 0);
 }
 
 /** Returns the grant, and whether this call created it. */
@@ -299,21 +344,21 @@ export async function writeOrderAccess(
   token: string,
   values: Partial<OrderAppValues>,
   appObjectId?: string | null,
-  email?: { grants: Grant[]; catalog: Map<string, CatalogEntry> },
+  email?: { grants: Grant[]; catalog: Map<string, CatalogEntry>; delivery?: DeliverySettings },
 ): Promise<OrderAppValues> {
   const current = orderAccess(req, order);
   const now = new Date().toISOString();
 
   const next: OrderAppValues = {
     access_token: token,
-    downloads_url: await orderDownloadsUrl(req, order.id, token, appObjectId),
+    downloads_url: await orderDownloadsUrl(req, order, token, appObjectId),
     date_granted: current.date_granted ?? now,
     ...values,
     ...(email ? { date_notified: now } : {}),
   };
 
   const $notify = email
-    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog)
+    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog, email.delivery)
     : undefined;
 
   await req.swell.put(`/orders/${order.id}`, {
@@ -330,8 +375,16 @@ async function downloadsNotification(
   downloadsUrl: string,
   grants: Grant[],
   catalog: Map<string, CatalogEntry>,
+  delivery?: DeliverySettings,
 ) {
-  const items = await describeGrants(req, grants, new Map([[order.id, order]]), catalog);
+  // As the buyer sees it: a purchase waiting for their agreement comes without its keys
+  const items = await describeGrants(
+    req,
+    grants,
+    new Map([[order.id, order]]),
+    catalog,
+    delivery ?? (await getSettings(req)).delivery,
+  );
 
   return {
     id: `${req.appId}.downloads-ready`,
@@ -344,6 +397,7 @@ async function downloadsNotification(
           variant_name: item.variant_name,
           deliverables: item.deliverables.map(({ name, version }) => ({ name, version })),
           license_keys: item.license_keys.map(({ key }) => key),
+          consent_needed: Boolean(item.consent_until),
         })),
     },
   };
@@ -380,9 +434,29 @@ export async function setOrderGrantsStatus(
   return grants;
 }
 
+/**
+ * The buyer agreed to immediate access for an order: kept on each of its purchases that doesn't have it yet, with
+ * where they agreed (account, confirmation or email_page). `grants`: the order's, when already read.
+ */
+export async function recordConsent(req: SwellRequest, orderId: string, place: string, grants?: Grant[]): Promise<void> {
+  const now = new Date().toISOString();
+  const waiting = (grants ?? (await listGrants(req, { order_id: orderId }))).filter((grant) => !grant.date_consent);
+
+  await Promise.all(
+    waiting.map((grant) => req.swell.put(`${grantsPath(req)}/${grant.id}`, { date_consent: now, consent_place: place })),
+  );
+
+  for (const grant of waiting) {
+    grant.date_consent = now;
+    grant.consent_place = place;
+  }
+}
+
 export interface DeliverableView {
   id: string;
   name: string;
+  filename: string | null;
+  size: number | null;
   version: string | null;
   source: Deliverable["source"];
   downloads_left: number | null;
@@ -392,6 +466,8 @@ export interface DeliverableView {
 export interface KeyView {
   key: string;
   status: string;
+  tier: string | null;
+  devices: Array<{ instance_id: string; name: string | null }>;
   date_expires: string | null;
   activations_used: number;
   activation_limit: number | null;
@@ -402,6 +478,13 @@ export interface ItemView {
   product_name: string;
   variant_name: string | null;
   denial: Denial | null;
+  /**
+   * The buyer must agree to immediate access first (access.ts consentUntil): the day it unlocks by itself. The
+   * item then comes without its license keys.
+   */
+  consent_until: string | null;
+  /** The product's "How to use this" note for buyers */
+  instructions: string | null;
   deliverables: DeliverableView[];
   license_keys: KeyView[];
 }
@@ -419,6 +502,9 @@ export async function describeGrants(
   grants: Grant[],
   orders: Map<string, Order>,
   knownCatalog?: Map<string, CatalogEntry>,
+  // For a buyer's own view: the store's delivery settings, so a purchase waiting for the buyer's agreement is
+  // marked and its keys held back. The dashboard's views leave it out and see everything.
+  buyer?: Pick<DeliverySettings, "eu_consent">,
 ): Promise<ItemView[]> {
   if (grants.length === 0) {
     return [];
@@ -439,16 +525,21 @@ export async function describeGrants(
     const entry = catalog.get(grant.product_id);
     const order: Order = orders.get(grant.order_id) ?? { id: grant.order_id };
     const item = order.items?.find((orderItem) => orderItem.id === grant.item_id);
+    const consent = consentUntil(buyer, grant, order, now);
 
     return {
       grant,
       product_name: item?.product_name ?? entry?.product.name ?? "Your purchase",
       variant_name: item?.variant?.name ?? null,
       denial: grantDenial(grant, order, now),
+      consent_until: consent,
+      instructions: entry?.config.instructions ?? null,
       deliverables: deliverablesForVariant(entry?.config.deliverables ?? [], grant.variant_id).map(
         (deliverable) => ({
           id: deliverable.id,
           name: deliverable.name,
+          filename: deliverable.filename ?? null,
+          size: deliverable.size ?? null,
           version: deliverable.version ?? null,
           source: deliverable.source ?? "link",
           downloads_left: downloadsLeft(grant, deliverable.id),
@@ -456,10 +547,15 @@ export async function describeGrants(
         }),
       ),
       license_keys: keys
-        .filter((key) => key.grant_id === grant.id)
+        .filter((key) => !consent && key.grant_id === grant.id)
         .map((key) => ({
           key: key.key,
           status: key.status,
+          tier: key.tier ?? null,
+          devices: (key.activations ?? []).map((activation) => ({
+            instance_id: activation.instance_id,
+            name: activation.name ?? null,
+          })),
           date_expires: key.date_expires ?? null,
           activations_used: key.activations?.length ?? 0,
           activation_limit: key.activation_limit ?? null,

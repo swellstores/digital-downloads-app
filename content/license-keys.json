@@ -75,10 +75,6 @@
   "views": [
     {
       "id": "list",
-      "nav": {
-        "parent": "products",
-        "label": "License keys"
-      },
       "fields": [
         { "id": "key" },
         { "id": "product" },

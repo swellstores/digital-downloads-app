@@ -47,7 +47,7 @@ async function loadDeliverables(
 ): Promise<Map<string, Deliverable[]>> {
   const page: Page<Deliverable> | null = await req.swell.get(
     deliverablesPath(req),
-    { where: { parent_id: { $in: productIds } }, limit: 1000 },
+    { where: { parent_id: { $in: productIds } }, limit: 1000, sort: "sort asc" },
   );
 
   const byProduct = new Map<string, Deliverable[]>();
