@@ -17,7 +17,7 @@ Digital Downloads lets you sell files, links and license keys in your Swell stor
 
 - To sell links, you need nothing else.
 - To upload files, you need a bucket in Amazon S3, Cloudflare R2, Backblaze B2 or Wasabi, and an access key for it. Cloudflare R2 doesn't charge for downloads, which makes it the cheapest choice.
-- To show downloads in customer accounts, your storefront needs a Wave theme. Every other storefront still gets the downloads email and page.
+- To show downloads in customer accounts, your storefront needs a Wave theme, or a headless storefront that uses the [account route](#for-developers). Every storefront gets the downloads email and page.
 
 ## Set up
 
@@ -126,7 +126,7 @@ Until the buyer agrees, their downloads page and account list the files without 
 
 - After a buyer opens a link, they can see its address, as with any link. Use uploaded files for anything you want to keep private.
 - Each file or link belongs to every variant or to one variant.
-- Downloads in customer accounts need a Wave theme, and show only orders placed while signed in.
+- Downloads in customer accounts need a Wave theme, or a headless storefront that uses the account route, and show only orders placed while signed in.
 - The emailed downloads page is in English.
 - Downloads links for test orders without a storefront open your live store. Check those from the order's Digital delivery tab.
 - Update emails go out at about 30 a minute.
