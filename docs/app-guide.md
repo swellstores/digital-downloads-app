@@ -1,79 +1,111 @@
 # Digital Downloads
 
-Digital Downloads lets you sell files, links and license keys in your Swell store. After someone pays, they get an email and a private downloads page with everything they bought. You set how many times each item can be downloaded and for how long, and you can change or remove access from the order at any time.
+Digital Downloads lets you sell files, links and license keys in your Swell store. After someone pays, they get an email and a private downloads page with everything they bought, and signed-in customers find every purchase in their account. You set how many times each item can be downloaded and for how long, and you can change or remove access at any time.
 
 ## How it works
 
 | When | What the app does |
 |---|---|
 | An order is paid, or placed for free | Gives each digital item its access, issues license keys, and emails the buyer a link to their downloads page |
-| The buyer opens the downloads page | Lists their files, links and keys, with downloads left and the access period. Opening the page doesn't count as a download |
-| The buyer chooses Download or Open | Checks the order isn't canceled or refunded, and that the item is within its limits. Counts and logs the download, then sends the buyer to the file (through a link that expires after 5 minutes) or to the link |
+| The buyer opens the downloads page or their account | Lists their files, links and keys, with downloads left and the access period. Opening a page never counts as a download |
+| The buyer chooses Download, View or Open | Checks the order isn't canceled or refunded, and that the item is within its limits. Counts and logs the download, then sends the buyer to the file (through a link that expires after 5 minutes) or to the link |
 | The order is canceled or fully refunded | Removes access and stops its license keys validating |
-| A subscription is paused or canceled | Pauses access to the subscription's downloads until it's active again |
-| You replace a file or edit a link | Every past buyer's downloads page uses the new version |
+| A subscription is paused or ends | Pauses access to the subscription's downloads until it's active again |
+| You replace a file or edit a link | Every past buyer gets the new version |
 
 ## Before you begin
 
 - To sell links, you need nothing else.
 - To upload files, you need a bucket in Amazon S3, Cloudflare R2, Backblaze B2 or Wasabi, and an access key for it. Cloudflare R2 doesn't charge for downloads, which makes it the cheapest choice.
-- Downloads links in emails open your store's live environment. Use a live order to try the whole flow in a browser.
+- To show downloads in customer accounts, your storefront needs a Wave theme. Every other storefront still gets the downloads email and page.
 
 ## Set up
 
-1. Install Digital Downloads from the App Store.
-2. In **Apps → Digital Downloads → Settings**, under **Delivery**, set **Downloads per item** and **Access period (days)**. Leave either empty for no limit.
-3. Open a product and go to its **Digital delivery** tab. Under **Files and links**, choose **New deliverable**, give it a name, and paste a link that starts with `https://`. Leave **Variant** empty to include it with every variant.
-4. Optional: to give buyers a license key, turn on **Give buyers a license key** on the same tab.
-5. Optional: to upload files, connect a bucket under **File storage**. See [Uploading files](#uploading-files).
-6. Place a test order on your live store, pay for it, and open the downloads email.
+1. Install Digital Downloads from the Swell App Store. Open it from **Products → Digital downloads**. The **Overview** page has a checklist for the steps below.
+2. In the app's settings, under **Delivery**, set **Downloads per item** and **Access period (days)**. Leave either empty for no limit.
+3. Open a product and go to its **Digital delivery** tab. Under **Files and links**, add a link that starts with `https://`, or drop in a file once your storage is connected. Leave **Included with** set to **Every variant**, or pick one variant.
+4. Optional: to upload files, connect a bucket under **File storage**. See [Uploading files](#uploading-files).
+5. Optional: to give buyers a license key, turn on **Give buyers a license key** on the same tab.
+6. Optional: in the Wave editor, add the **Your downloads** block to your Account page. See [Downloads on your storefront](#downloads-on-your-storefront).
+7. Place a test order, pay for it, and open the downloads email.
 
 ## Using Digital Downloads
 
 ### Adding files and links
 
-Each product's **Digital delivery** tab lists its files and links. A link can go anywhere that starts with `https://`: Dropbox, Google Drive, Vimeo, Notion, a course platform or your own site. To give a file or link to one variant only, choose the variant. To include it with two variants, add it once for each.
+Each product's **Digital delivery** tab lists its files and links. A link can go anywhere that starts with `https://`: Dropbox, Google Drive, Vimeo, Notion, a course platform or your own site. To give a file or link to one variant only, choose it under **Included with**. To include it with two variants, add it once for each. Drag files to change their order.
 
-**Downloads per item** and **Access period (days)** on the tab override the app's defaults for that product.
+**How to use this** is shown to buyers with their downloads and in the email: installing presets, fonts or a plugin, for example. **Downloads per item** and **Access period (days)** on the tab override the app's defaults for that product.
+
+The **Files** page lists every file and link in the store, the products that deliver it and its downloads in the last 30 days.
 
 ### Uploading files
 
 1. Create a bucket, and an access key limited to one folder of it, allowing `PutObject`, `GetObject`, `AbortMultipartUpload` and `ListMultipartUploadParts`.
 2. Under **File storage** in the app settings, fill in the endpoint (like `https://s3.us-west-2.amazonaws.com`; the region is read from it), bucket, folder and access key, and save.
 3. Choose **Actions → Test connection** to check the key works.
-4. On a product, choose **Actions → Upload files**. Drop in a file, give it a name, and upload. To replace an existing file, choose it under **Upload as**.
+4. Drop files onto a product's **Files and links**, or drop a whole folder onto the **Files** page: each file is matched to a product by its file name, SKU or address, and you confirm the matches before it uploads.
 
 Files upload to your bucket in 16 MB parts, so large files are fine, and the bucket needs no CORS rule. The settings page masks the secret key, but admins can show it.
+
+### Downloads on your storefront
+
+The app adds two blocks to Wave themes. In the editor, choose **Add section → Apps**:
+
+- **Your downloads.** On the Account page, it lists every product the customer bought, once each, with its files, links, license keys and the devices each key is activated on. On an order's page, it shows that order's items only. Themes made for downloads, like Pennant, place it for you.
+- **Find your downloads.** For any page, such as a help page. A buyer who checked out as a guest enters their email address and gets their downloads links by email. It gives the same answer whether or not the address has bought anything.
+
+Only orders placed while signed in show their files and keys in an account. Swell lets anyone add a password to a guest's email address, so guest orders are listed by number, with **Email me these downloads**, which goes to the order's own address.
+
+The emailed downloads page opens on the storefront the order came from, at your store's own domain. For a headless storefront, an order from the dashboard or the API, or a storefront behind a password, it opens on your swell.store address instead.
+
+To change the words shoppers see, open the app's settings, **Storefront text**. Leave a field empty for the default. Each can be translated for your store's languages.
 
 ### Selling license keys
 
 Turn on **Give buyers a license key** on a product, then choose where keys come from:
 
-- **Generate a random key for each purchase.** Each X in **Key format** becomes a random letter or digit. Use at least 16 Xs; a shorter format falls back to the default, `XXXXX-XXXXX-XXXXX-XXXXX`.
+- **Generate a random key for each purchase.** Each X in **Key format** becomes a random letter or digit. Use at least 16 Xs; a shorter format falls back to the default, `XXXXX-XXXXX-XXXXX-XXXXX`. One key is issued per unit bought, or turn on **One key for the whole quantity** for a single key whose activations grow with the quantity.
 - **Use keys I import.** Choose **Actions → Import license keys** and paste one key per line, for any variant or one variant. Orders are stopped at checkout when a product runs out. Store admins get an email when the keys left reach the **Low stock alert for imported keys** level, and if an order is left without keys.
 
-**Activations per key** limits how many devices or sites a key works on. **Key valid for (days)** makes keys expire. One key is issued per unit bought.
+**Activations per key** limits how many devices or sites a key works on. **Key valid for (days)** makes keys expire. **When a customer buys again** gives them a new key, or extends the key they have, which suits yearly renewals. Buyers can remove a device from their account to use the key on another. The **License keys** page lists every key with its status, devices and expiry.
 
-If an order was left without keys because the imported keys ran out, import more keys, then choose **Actions → Resend downloads email** on the order. The email includes the new keys.
+If an order was left without keys because the imported keys ran out, import more keys, then resend the downloads email from the **Buyers** page or the order. The email includes the new keys.
+
+To offer software updates through the [license API](#license-api), open the file on the **Files** page and turn on **This is a software package**, with its version, platform and what changed.
 
 ### Subscriptions
 
-Files and links on a subscription product stay available while the subscription is active. They pause if the subscription is paused or canceled and come back when it's active again. Renewal orders don't create new access or keys. Subscription keys stay valid through the paid period and are extended at each renewal.
+Files and links on a subscription product stay available while the subscription is active. They pause if the subscription is paused or ends, and come back when it's active again. A subscription canceled at the end of its period keeps access until then. Subscription license keys keep working for a grace period after the paid period, so a late renewal payment doesn't stop the software (**Grace period for subscription keys**, 7 days unless you change it). Renewal orders don't create new access or keys. Subscription keys stay valid through the paid period and are extended at each renewal.
 
 ### Releasing an update
 
-Replace the file with **Upload files**, or edit the link. Every past buyer's downloads page uses the new version straight away. To tell them, choose **Actions → Email past buyers about an update** on the product, add an optional note, and choose whether to reset their download counts. Emails go out in batches of about 30 every 5 minutes.
+Replace the file, or edit the link. Every past buyer gets the new version straight away. To tell them, choose **Actions → Email past buyers about an update** on the product, add an optional note, and choose whether to give them their full downloads again. Emails go out in batches of about 30 a minute.
 
-### Managing an order
+### Managing buyers
 
-An order's **Digital delivery** tab shows its downloads link, each item's access and downloads, and its license keys. From the order's **Actions** menu you can:
+The **Buyers** page lists every purchase, searchable by email, order or product. Open one to see what the buyer has downloaded, their license keys and devices, and to:
 
-- **Resend downloads email**
-- **Reset download counts**, giving the buyer their full number of downloads again
-- **Extend download access** by a number of days
-- **Revoke digital access**, which also stops its license keys validating, and **Restore digital access** later
+- **Email downloads again**
+- **Reset all download counts**, giving the buyer their full number of downloads again
+- **Extend access** by a number of days
+- **Replace link**, which makes a new downloads link and stops the old one working, if a link was shared
+- **Revoke access**, which also stops its license keys validating, and **Restore access** later
 
-Canceling an order or refunding it in full revokes access automatically. For a partial refund, revoke access from the order if you need to. **Orders → Download access** lists every buyer's access, and **Orders → Download log** lists every download with its IP address and browser.
+The order's **Actions** menu has resend, reset, extend, revoke and restore too. Canceling an order or refunding it in full revokes access automatically. For a partial refund, revoke access if you need to. Each order and customer in the dashboard shows its downloads on a **Digital delivery** or **Downloads** tab.
+
+### Moving from another platform
+
+Open the **Import** page:
+
+- **Orders from Migrate to Swell** are history, so their buyers got no downloads. **Give access** goes through them and gives each its downloads. Buyers are emailed only if you tick **Email each buyer their downloads**.
+- **Buyers from another platform** (Gumroad, Payhip, SendOwl and others) come from a CSV file with a column for the buyer's email and one for the product (its SKU, address or name). Name, purchase date and an existing license key are optional. You check how each product in the file matches a product in your store, then each row becomes a paid order in your store's history, with no charge, no stock change and no order email. Importing the same file again adds nobody twice.
+
+### EU and UK buyers
+
+Buyers in the EU, the EEA and the UK may cancel an online purchase within 14 days, unless they ask for the download right away and accept that they lose that right. To ask them, turn on **Ask EU and UK buyers to agree before their first download** under **Delivery**. The app goes by the order's billing country, or its shipping country.
+
+Until the buyer agrees, their downloads page and account list the files without download buttons, and license keys are held back from the email. "I agree, show my downloads" unlocks everything at once and records when and where they agreed, which the order shows. A buyer who doesn't agree gets their downloads after 14 days. Ask your own lawyer to check the wording for your store; you can change it under **Storefront text**.
 
 ## Settings
 
@@ -81,49 +113,65 @@ Canceling an order or refunding it in full revokes access automatically. For a p
 |---|---|
 | Downloads per item | Downloads allowed for each file or link in a purchase. Empty means unlimited |
 | Access period (days) | Days after purchase that downloads stay available. Empty means no limit |
+| Ask EU and UK buyers to agree before their first download | See [EU and UK buyers](#eu-and-uk-buyers). Off unless you turn it on |
 | Low stock alert for imported keys | Admins are emailed to import more when a product has this many unsold imported keys left. Defaults to 10. Generated keys never run out |
+| Grace period for subscription keys (days) | How long subscription license keys keep working after the paid period, while a renewal payment is late. Defaults to 7 |
 | Endpoint | The bucket's S3 API address. The region is read from it. Empty means Amazon S3 in us-east-1 |
 | Bucket | The bucket's name |
 | Folder | The folder uploads go into. Defaults to `digital-downloads/` |
 | Access key ID, Secret access key | The key the app uploads and signs downloads with |
+| Storefront text | The words in the storefront blocks and on the downloads page, in each of your store's languages |
 
 ## Limitations
 
 - After a buyer opens a link, they can see its address, as with any link. Use uploaded files for anything you want to keep private.
 - Each file or link belongs to every variant or to one variant.
-- Downloads links open the live environment, so links for test-mode orders won't open in a browser.
+- Downloads in customer accounts need a Wave theme.
+- Downloads links for test orders without a storefront open your live store. Check those from the order's Digital delivery tab.
 - Update emails go out at about 30 a minute.
-- Activation limits are checked as each activation is recorded, so two activations at the same instant can go one over the limit.
 
 ## Troubleshooting
 
 | Problem | What to check |
 |---|---|
-| The buyer didn't get an email | Check the order is paid. Choose **Actions → Resend downloads email** on the order |
-| "This link isn't valid" | The link is incomplete. Resend the downloads email from the order |
-| "This download isn't set up correctly" | The link doesn't start with `https://`, or the bucket settings are missing. Check the deliverable and **File storage** |
-| An order is missing license keys | The imported keys ran out. Import more, then resend the downloads email from the order |
-| A buyer has used all their downloads | Choose **Actions → Reset download counts** on the order |
+| The buyer didn't get an email | Check the order is paid. Resend the downloads email from the Buyers page or the order |
+| "This link isn't valid" | The link is incomplete. Resend the downloads email |
+| "This download isn't set up correctly" | The link doesn't start with `https://`, or the bucket settings are missing. Check the file and **File storage** |
+| An order is missing license keys | The imported keys ran out. Import more, then resend the downloads email |
+| A buyer has used all their downloads | Reset their download counts from the Buyers page or the order |
+| A signed-in customer's account shows an order without its files | The order was placed as a guest. They can choose **Email me these downloads** |
+| Files show without buttons and "Unlocks when you agree" | The buyer is in the EU or UK and hasn't agreed yet. See [EU and UK buyers](#eu-and-uk-buyers) |
 
 ## Uninstalling
 
-Uninstalling stops new orders getting access, and existing downloads links stop working. Files you uploaded stay in your bucket. Access records, license keys and the download log stay on your store's records.
+Uninstalling stops new orders getting access, and existing downloads links stop working. Remove the storefront blocks from your theme too. Files you uploaded stay in your bucket. Access records, license keys and the download log stay on your store's records.
 
 ## For developers
 
-**Order fields.** `$app.digital_downloads.downloads_url` is the order's private downloads page, readable by the customer who placed the order through the storefront API. `access_status` is `granted` or `revoked`. If another app saves the order at the same moment, these order fields can be missing; the account route below always returns the link.
+**Wave themes.** Place the blocks with an `app_block` section: `{"type": "app_block", "props": {"app": "digital_downloads", "block": "downloads"}}`, or `"block": "find_downloads"`. Themes that draw their own UI can read the `downloads` data source (account scope) and post the app's storefront actions (`download`, `view`, `remove_device`, `resend_email`, `find_downloads`, `agree`), declared under `storefront` in the app's `swell.json`. Neither holds a file address: the app checks the purchase when the action is posted, then sends the browser to the file.
 
-**Account route.** `GET /functions/digital_downloads/account-downloads`, called with `swell.functions.get("digital_downloads", "account-downloads")`, returns the signed-in customer's orders with their items, downloads left and license keys. Link download buttons to the order's `downloads_url`.
+**Order fields.** `$app.digital_downloads.downloads_url` is the order's private downloads page, readable by the customer who placed the order through the storefront API. `access_status` is `granted` or `revoked`.
 
-**License API.** `POST https://<store-id>.swell.store/functions/digital_downloads/license-api`, with your store's public key in the `Authorization` header and a JSON body:
+**Account route.** For headless storefronts: `GET /functions/digital_downloads/account-downloads`, called with `swell.functions.get("digital_downloads", "account-downloads")`, returns the signed-in customer's orders with their items, downloads left and license keys. Link download buttons to each order's `downloads_url`.
+
+**Activation limits per variant.** Set `$app.digital_downloads.license_tiers` on a product to a list of `{variant_id, activation_limit}`, for example 1 site for Personal and 5 for Business. Variants not listed use the product's **Activations per key**.
+
+### License API
+
+`POST https://<store-id>.swell.store/functions/digital_downloads/license-api`, with your store's public key in the `Authorization` header and a JSON (or form) body:
 
 | `action` | Body | Response |
 |---|---|---|
-| `validate` | `{ key }` | `valid`, `status` (`active`, `revoked`, `expired` or `suspended`), `activations_used`, `activation_limit`, `date_expires` |
-| `activate` | `{ key, instance_id, name? }` | Records the device or site. Activating the same `instance_id` again changes nothing. Returns 409 `activation_limit` when the key is full |
-| `deactivate` | `{ key, instance_id }` | Frees that activation |
+| `validate` | `{ key, product_id?, instance_id? }` | `valid`, `status` (`active`, `revoked`, `expired`, `suspended`, or `not_activated` when `instance_id` isn't activated on a key with a limit), `activations_used`, `activation_limit`, `instances`, `tier`, `seats`, `date_expires` |
+| `activate` | `{ key, instance_id, name?, product_id? }` | Records the device or site. Activating the same `instance_id` again changes nothing. Returns 409 `activation_limit` when the key is full |
+| `deactivate` | `{ key, instance_id }` | Frees that activation, even on an expired or paused key |
+| `check_update` | `{ key, instance_id?, current_version?, platform? }` | `update_available`, `version`, `changelog` and `package_url`, a download link for the newest software package that lasts 24 hours. Only a working key that's activated on `instance_id` (when it counts activations) gets `package_url` |
 
-Errors return `valid: false` with `error` and `message`.
+- Send `product_id` so a key for another of your products is refused (403 `product_mismatch`).
+- Keys match whatever their case or spacing. Site addresses match without their scheme, `www.` or trailing slash.
+- Errors return `valid: false` with `error` and `message`. Too many unknown keys in a minute returns 429 `rate_limited` with `retry_after`; keep your last good answer and try again later.
+
+**Signed answers.** Add `"v": "2"` and a random `nonce` to get the answer signed with your store's Ed25519 key, as `{ data, sig, kid }`: `data` is the answer as base64 JSON (with your `nonce` and `issued_at` inside), and `sig` is its signature. Get the public keys with `{ "action": "keys" }`, ship them with your software, and check the signature, the nonce and the time before trusting `valid`. A local proxy then can't fake an answer.
 
 **Collections.** `apps/digital_downloads/grants` holds each order item's access, `license-keys` the keys, and `download-events` the download log.
 

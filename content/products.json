@@ -80,6 +80,29 @@
       "conditions": {
         "license_enabled": true
       }
+    },
+    {
+      "id": "license_seats_from_quantity",
+      "label": "One key for the whole quantity",
+      "type": "toggle",
+      "description": "Buying 3 gives one key that works on 3 times the activations, instead of 3 keys.",
+      "conditions": {
+        "license_enabled": true,
+        "license_source": "generate"
+      }
+    },
+    {
+      "id": "license_renewal",
+      "label": "When a customer buys again",
+      "type": "radio",
+      "default": "new_key",
+      "options": [
+        { "value": "new_key", "label": "Give them a new key" },
+        { "value": "extend", "label": "Extend the key they have (for renewals)" }
+      ],
+      "conditions": {
+        "license_enabled": true
+      }
     }
   ],
   "views": [
@@ -102,7 +125,9 @@
             {
               "type": "field_row",
               "fields": [{ "id": "license_activation_limit" }, { "id": "license_valid_days" }]
-            }
+            },
+            { "id": "license_seats_from_quantity" },
+            { "id": "license_renewal" }
           ]
         }
       ],
