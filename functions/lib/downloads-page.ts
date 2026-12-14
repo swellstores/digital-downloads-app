@@ -1,9 +1,11 @@
-import { CONSENT_NEEDED, DENIAL_MESSAGES, consentUntil, deliverablesForVariant, downloadDenial } from "./access";
+import { consentUntil, deliverablesForVariant, downloadDenial } from "./access";
 import { loadCatalog } from "./catalog";
 import { countDownload, destinationFor } from "./delivery";
 import { accessToken, describeGrants, getOrder, listGrants, recordConsent } from "./grants";
-import { renderDownloadsPage, renderMessagePage } from "./html";
-import { getSettings, type DeliverySettings } from "./settings";
+import { denialText, renderDownloadsPage, renderMessagePage, type PageLook } from "./html";
+import { getSettings, type AppSettings } from "./settings";
+import { storeLook, type StoreLook } from "./store-look";
+import { browserLocale, localeOf, readText, translated } from "./storefront-text";
 import { isObjectId, safeEqual } from "./tokens";
 import type { Grant, Order } from "./types";
 
@@ -19,14 +21,31 @@ export type PageAnswer =
 
 const page = (html: string, status = 200): PageAnswer => ({ kind: "html", status, html });
 
-const INVALID = () =>
-  page(
-    renderMessagePage(
-      "This link isn't valid",
-      "Check that you opened the whole link from your email, or ask the store to send it again.",
-    ),
-    404,
-  );
+/** The app's settings, with the Storefront text's translations for `locale`, and how the store looks. */
+type Setup = { settings: AppSettings; store: StoreLook; locale?: string };
+
+const browserOf = (req: SwellRequest) => browserLocale(req.headers?.get("accept-language"));
+
+// Read before the order is known, so in the browser's language: the order's language, when another, is read after
+const readSetup = (req: SwellRequest, locale = browserOf(req)): Promise<Setup> =>
+  Promise.all([getSettings(req, locale), storeLook(req)]).then(([settings, store]) => ({ settings, store, locale }));
+
+/**
+ * The page's words: the Storefront text in the language the buyer shopped in, else the one their browser asks for,
+ * when the store has a translation for it; else the store's own words, in its default language, or ours, in English.
+ */
+async function lookFor(req: SwellRequest, setup: Setup, order?: Order | null): Promise<PageLook> {
+  const { store } = setup;
+  const asked = localeOf(order?.display_locale) ?? setup.locale;
+  const own = localeOf(store.locale);
+  const raw = asked === setup.locale ? setup.settings.raw : (await getSettings(req, asked)).raw;
+  const text = readText(raw, asked);
+  const lang = translated(raw, asked) ? asked : Object.keys(raw.text ?? {}).length ? own : "en";
+
+  return { text, locale: asked ?? own, lang, store };
+}
+
+const INVALID = (look: PageLook) => page(renderMessagePage(look.text.page_invalid, look.text.page_invalid_text, look), 404);
 
 /** The order and its grants when the token is the order's downloads link token, else null. */
 async function authorize(req: SwellRequest, input: Record<string, any>): Promise<{ order: Order; grants: Grant[] } | null> {
@@ -45,25 +64,30 @@ async function authorize(req: SwellRequest, input: Record<string, any>): Promise
 
 async function orderPage(
   req: SwellRequest,
+  setup: Setup,
+  look: PageLook,
   order: Order,
   grants: Grant[],
   token: string,
-  options: { notice?: string; ok?: boolean; status?: number; delivery?: DeliverySettings } = {},
+  options: { notice?: string; ok?: boolean; status?: number } = {},
 ) {
-  const delivery = options.delivery ?? (await getSettings(req)).delivery;
-  const items = await describeGrants(req, grants, new Map([[order.id, order]]), undefined, delivery);
+  const items = await describeGrants(req, grants, new Map([[order.id, order]]), undefined, setup.settings.delivery);
 
   return page(
-    renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice: options.notice ?? null, noticeOk: options.ok }),
+    renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice: options.notice ?? null, noticeOk: options.ok, look }),
     options.status ?? 200,
   );
 }
 
 /** Opening the page. Viewing never counts as a download. */
 export async function viewDownloads(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
-  const found = await authorize(req, input);
+  const [found, setup] = await Promise.all([authorize(req, input), readSetup(req)]);
 
-  return found ? orderPage(req, found.order, found.grants, input.token) : INVALID();
+  if (!found) {
+    return INVALID(await lookFor(req, setup));
+  }
+
+  return orderPage(req, setup, await lookFor(req, setup, found.order), found.order, found.grants, input.token);
 }
 
 /**
@@ -73,30 +97,33 @@ export async function viewDownloads(req: SwellRequest, input: Record<string, any
 export async function pressDownload(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
   // The form names the product, so its files and the store's bucket are read alongside the order instead of after
   // it. Nothing is trusted from that: the grant must be for this product, or they are read again.
-  const [found, early, settings] = await Promise.all([
+  const [found, early, setup] = await Promise.all([
     authorize(req, input),
     isObjectId(input.product) ? loadCatalog(req, [input.product]) : null,
-    getSettings(req),
+    readSetup(req),
   ]);
 
   if (!found) {
-    return INVALID();
+    return INVALID(await lookFor(req, setup));
   }
 
+  const { settings } = setup;
   const { order, grants } = found;
   const token = input.token;
-  const again = (notice: string, status: number) => orderPage(req, order, grants, token, { notice, status, delivery: settings.delivery });
+  const look = await lookFor(req, setup, order);
+  const { text } = look;
+  const again = (notice: string, status: number) => orderPage(req, setup, look, order, grants, token, { notice, status });
 
   // "Agree and show my downloads"
   if (input.agree) {
     await recordConsent(req, order.id, "email_page", grants);
-    return orderPage(req, order, grants, token, { notice: "Thanks. Your downloads are ready.", ok: true, delivery: settings.delivery });
+    return orderPage(req, setup, look, order, grants, token, { notice: text.page_agreed, ok: true });
   }
 
   const grant = grants.find((candidate) => candidate.id === input.grant);
 
   if (!grant || !isObjectId(input.deliverable)) {
-    return again("That download wasn't found.", 404);
+    return again(text.page_missing, 404);
   }
 
   const catalog = early?.has(grant.product_id) ? early : await loadCatalog(req, [grant.product_id]);
@@ -105,23 +132,23 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
   );
 
   if (!deliverable) {
-    return again("That download is no longer available.", 404);
+    return again(text.page_missing, 404);
   }
 
   const denial = downloadDenial(grant, order, deliverable.id);
 
   if (denial) {
-    return again(DENIAL_MESSAGES[denial], 403);
+    return again(denialText(text, denial), 403);
   }
 
   if (consentUntil(settings.delivery, grant, order)) {
-    return again(CONSENT_NEEDED, 403);
+    return again(text.status_consent, 403);
   }
 
   const destination = await destinationFor(req, deliverable, { storage: settings.storage });
 
   if (!destination) {
-    return again("This download isn't set up correctly. Please contact the store.", 503);
+    return again(text.page_broken, 503);
   }
 
   await countDownload(req, grant, deliverable, "email_page");

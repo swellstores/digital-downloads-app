@@ -8,7 +8,7 @@
     "vinext": "1.4.5",
     "react-server-dom-webpack": "19.3.1",
     "@vinext/cloudflare": "1.3.4",
-    "@swell/apps-sdk": "2.1.5",
+    "@swell/apps-sdk": "2.1.9",
     "aws4fetch": "^1.0.20"
   },
   "devDependencies": {

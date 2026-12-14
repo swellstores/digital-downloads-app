@@ -159,7 +159,15 @@ function uniqueError(field: string) {
   });
 }
 
-export function createFakeSwell(options: { settings?: Record<string, any> } = {}): FakeSwell {
+export function createFakeSwell(
+  options: {
+    settings?: Record<string, any>;
+    /** The store's email branding (/settings/notifications) */
+    branding?: Record<string, any>;
+    /** The store's details (/:details): name, locale */
+    details?: Record<string, any>;
+  } = {},
+): FakeSwell {
   const db = new Map<string, Doc[]>();
   const notifications: SentNotification[] = [];
 
@@ -184,10 +192,28 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
     return doc;
   }
 
+  // Like Swell, the settings keep their translations ($locale) only when asked for a list of languages, and then only
+  // those languages (a stored "es-MX" matches "es"; "es-MX" doesn't match a stored "es")
+  const appSettings = (locale?: string) => {
+    const { $locale: translations = {}, ...settings } = clone(options.settings ?? {}) as Record<string, any>;
+    const asked = typeof locale === "string" && locale.includes(",") ? locale.split(",") : null;
+    const kept = asked ? Object.fromEntries(Object.entries(translations).filter(([code]) => asked.includes(code) || asked.includes(code.split("-")[0]))) : null;
+
+    return { id: APP_OBJECT_ID, ...settings, ...(kept ? { $locale: kept } : {}) };
+  };
+
   const api = {
     get: (async (url: string, query: Record<string, any> = {}) => {
+      if (url === "/settings/notifications") {
+        return clone(options.branding ?? {});
+      }
+
+      if (url === "/:details") {
+        return clone(options.details ?? {});
+      }
+
       if (url.startsWith("/settings/")) {
-        return { id: APP_OBJECT_ID, ...clone(options.settings ?? {}) };
+        return appSettings(query.$locale);
       }
 
       const [path, id] = split(url);
@@ -288,7 +314,7 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
     }),
 
     // Like the real record, settings carry the installed app's id
-    settings: (async () => ({ id: APP_OBJECT_ID, ...clone(options.settings ?? {}) })),
+    settings: (async () => appSettings()),
   };
 
   return {

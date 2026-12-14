@@ -19,6 +19,8 @@ export interface AppSettings {
   delivery: DeliverySettings;
   licenses: LicenseSettings;
   storage: StorageSettings;
+  /** The whole record, for the Storefront text and its translations (storefront-text.ts readText) */
+  raw: Record<string, any>;
 }
 
 // Installed apps start with empty settings: defaults in settings/*.json are
@@ -27,8 +29,8 @@ const DEFAULT_LOW_STOCK_THRESHOLD = 10;
 const DEFAULT_GRACE_DAYS = 7;
 
 /** Settings come back namespaced by settings file name. */
-export async function getSettings(req: SwellRequest): Promise<AppSettings> {
-  const all = (await req.swell.settings()) ?? {};
+export async function getSettings(req: SwellRequest, locale?: string | null): Promise<AppSettings> {
+  const all = (await settingsRecord(req, locale)) ?? {};
 
   return {
     id: all.id,
@@ -39,5 +41,17 @@ export async function getSettings(req: SwellRequest): Promise<AppSettings> {
       grace_days: all.licenses?.grace_days ?? DEFAULT_GRACE_DAYS,
     },
     storage: all.storage ?? {},
+    raw: all,
   };
+}
+
+/**
+ * The app's settings record. With a locale, the Storefront text's translations for it and its base language come
+ * along under $locale, where readText looks: Swell keeps $locale only when asked for a list of languages, so "es"
+ * goes as "es,es". A language the store hasn't translated is simply missing there.
+ */
+export function settingsRecord(req: SwellRequest, locale?: string | null): Promise<Record<string, any> | null> {
+  return Promise.resolve(
+    locale ? req.swell.get(`/settings/${req.appId}`, { $locale: `${locale},${locale.split("-")[0]}` }) : req.swell.settings(),
+  );
 }

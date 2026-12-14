@@ -5,8 +5,12 @@ import { PATHS, request, seedGrantedOrder, seedProduct, STORAGE } from "../helpe
 
 const LINK_URL = "https://www.dropbox.com/s/secret-share/presets.zip";
 
-function setup(grantValues: Record<string, any> = {}, orderValues: Record<string, any> = {}) {
-  const fake = createFakeSwell({ settings: { storage: STORAGE } });
+function setup(
+  grantValues: Record<string, any> = {},
+  orderValues: Record<string, any> = {},
+  store: Pick<Parameters<typeof createFakeSwell>[0] & {}, "branding" | "details"> & { text?: Record<string, any> } = {},
+) {
+  const fake = createFakeSwell({ settings: { storage: STORAGE, ...store.text }, branding: store.branding, details: store.details });
   const { product, deliverables } = seedProduct(fake, {
     deliverables: [
       { name: "Lightroom presets", source: "link", url: LINK_URL, version: "2.1" },
@@ -42,7 +46,7 @@ describe("downloads page", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(html).toContain("Downloads for order 1001");
+    expect(html).toContain("Downloads for order #1001");
     expect(html).toContain("Lightroom presets");
     expect(html).toContain("Version 2.1");
     expect(html).toContain("3 downloads left");
@@ -114,7 +118,7 @@ describe("download clicks", () => {
     const response = await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id });
 
     expect(response.status).toBe(403);
-    expect(await response.text()).toContain("You&#39;ve used all the downloads for this item.");
+    expect(await response.text()).toContain('role="alert">No downloads left');
     expect(fake.find(PATHS.grants, grant.id)!.download_counts[link.id]).toBe(2);
   });
 
@@ -127,15 +131,15 @@ describe("download clicks", () => {
   });
 
   it.each([
-    [{ status: "revoked" }, {}, "Access to this purchase has been removed."],
-    [{ date_expires: "2020-01-01T00:00:00.000Z" }, {}, "Your download period has ended."],
-    [{}, { refunded: true }, "This order was refunded."],
+    [{ status: "revoked" }, {}, "Access removed"],
+    [{ date_expires: "2020-01-01T00:00:00.000Z" }, {}, "Expired"],
+    [{}, { refunded: true }, "Refunded"],
   ])("refuses grant %o on order %o", async (grantValues, orderValues, message) => {
     const { fake, order, token, grant, link } = setup(grantValues, orderValues);
     const response = await click(fake, { order: order.id, token, grant: grant.id, deliverable: link.id });
 
     expect(response.status).toBe(403);
-    expect(await response.text()).toContain(message.replace("'", "&#39;"));
+    expect(await response.text()).toContain(`role="alert">${message}`);
     expect(fake.all(PATHS.events)).toHaveLength(0);
   });
 
@@ -157,3 +161,92 @@ describe("download clicks", () => {
     expect(response.headers.get("Location")).toBeNull();
   });
 });
+
+describe("downloads page language and look", () => {
+  const SPANISH = { $locale: { es: { text: { page_title: "Descargas del pedido #{number}", download: "Descargar", left_other: "Te quedan {count} descargas" } } } };
+
+  async function open(fake: ReturnType<typeof createFakeSwell>, order: { id: string }, token: string, headers: Record<string, string> = {}) {
+    return (await get(request(fake, { method: "GET", data: { order: order.id, token }, headers }))) as Response;
+  }
+
+  it("shows the store's translation for the language the buyer shopped in", async () => {
+    const { fake, order, token } = setup({ download_limit: 3, download_counts: {} }, { display_locale: "es-MX" }, { text: SPANISH });
+    const html = await (await open(fake, order, token)).text();
+
+    expect(html).toContain('<html lang="es-MX">');
+    expect(html).toContain("Descargas del pedido #1001");
+    expect(html).toContain(">Descargar<");
+    expect(html).toContain("Te quedan 3 descargas");
+    // Words the merchant didn't translate stay in the defaults
+    expect(html).toContain(">Open<");
+  });
+
+  it("prefers the order's language to the browser's", async () => {
+    const { fake, order, token } = setup({}, { display_locale: "es-MX" }, { text: SPANISH });
+    const html = await (await open(fake, order, token, { "accept-language": "fr-FR" })).text();
+
+    expect(html).toContain("Descargas del pedido #1001");
+  });
+
+  it("falls back to the browser's language, then to the store's own words", async () => {
+    const { fake, order, token } = setup({}, {}, { text: SPANISH });
+
+    expect(await (await open(fake, order, token, { "accept-language": "es,en;q=0.8" })).text()).toContain("Descargas del pedido #1001");
+
+    const english = await (await open(fake, order, token, { "accept-language": "fr-FR" })).text();
+    expect(english).toContain('<html lang="en">');
+    expect(english).toContain("Downloads for order #1001");
+  });
+
+  it("marks the merchant's own words with the store's language", async () => {
+    const { fake, order, token } = setup({}, {}, { text: { text: { page_title: "Bestellung #{number}" } }, details: { locale: "de-DE" } });
+    const html = await (await open(fake, order, token)).text();
+
+    expect(html).toContain('<html lang="de-DE">');
+    expect(html).toContain("Bestellung #1001");
+  });
+
+  it("writes dates for the buyer's language", async () => {
+    const { fake, order, token } = setup({ date_expires: "2030-03-05T12:00:00.000Z" }, { display_locale: "es" }, { text: SPANISH });
+    const html = await (await open(fake, order, token)).text();
+
+    expect(html).toContain(new Date("2030-03-05T12:00:00.000Z").toLocaleDateString("es", { dateStyle: "medium" }));
+  });
+
+  it("shows the store's email logo, name and color", async () => {
+    const { fake, order, token } = setup({}, {}, {
+      branding: { store_logo: { file: { url: "https://cdn.swell.store/test/logo.png" } }, store_logo_width: 140, store_color: "#ffcc00" },
+      details: { name: "Field Notes" },
+    });
+    const html = await (await open(fake, order, token)).text();
+
+    expect(html).toContain('<header class="brand"><img src="https://cdn.swell.store/test/logo.png" alt="Field Notes" width="140"></header>');
+    expect(html).toContain("--accent:#ffcc00;--accent-text:#1d1d1b");
+    expect(html).toContain("<title>Downloads for order #1001 · Field Notes</title>");
+  });
+
+  it("reads a logo stored as a plain file too", async () => {
+    const { fake, order, token } = setup({}, {}, { branding: { store_logo: { url: "https://cdn.swell.store/test/flat.png" } } });
+
+    expect(await (await open(fake, order, token)).text()).toContain('<img src="https://cdn.swell.store/test/flat.png" alt="">');
+  });
+
+  it("shows the store's name when it has no logo, and ignores a color that isn't one", async () => {
+    const { fake, order, token } = setup({}, {}, { branding: { store_color: "red;}body{display:none" }, details: { name: "Field <Notes>" } });
+    const html = await (await open(fake, order, token)).text();
+
+    expect(html).toContain('<header class="brand">Field &lt;Notes&gt;</header>');
+    expect(html).not.toContain("display:none");
+  });
+
+  it("shows an invalid link in the store's look and the browser's language", async () => {
+    const { fake, order } = setup({}, {}, { text: { $locale: { es: { text: { page_invalid: "Este enlace no es válido" } } } }, details: { name: "Field Notes" } });
+    const response = await open(fake, order, "wrong-token-but-long-enough", { "accept-language": "es-ES" });
+    const html = await response.text();
+
+    expect(response.status).toBe(404);
+    expect(html).toContain("Este enlace no es válido");
+    expect(html).toContain('<header class="brand">Field Notes</header>');
+  });
+});
+

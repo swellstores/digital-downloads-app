@@ -81,6 +81,8 @@ export interface Order {
   canceled?: boolean;
   refunded?: boolean;
   date_created?: string;
+  /** The language the buyer shopped in, e.g. "fr-CA" */
+  display_locale?: string | null;
   /** The sales channel that created the order: `storefront_id` names the storefront it was placed in */
   channel?: { type?: string; source?: string; storefront_id?: string | null } | null;
   billing?: { country?: string | null } | null;

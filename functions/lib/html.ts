@@ -1,5 +1,7 @@
-import { DENIAL_MESSAGES } from "./access";
+import type { Denial } from "./access";
 import type { ItemView } from "./grants";
+import type { StoreLook } from "./store-look";
+import { fill, TEXT_DEFAULTS, type StorefrontText } from "./storefront-text";
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -10,8 +12,44 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-US", { dateStyle: "medium" });
+/**
+ * How a page is shown: the Storefront text, in the buyer's language when the store has it, and the store's logo,
+ * name and color.
+ */
+export interface PageLook {
+  text: StorefrontText;
+  /** Dates are written for this locale */
+  locale?: string;
+  /** The page's lang attribute: set only when the words are known to be in that language */
+  lang?: string;
+  store?: StoreLook | null;
+}
+
+const ENGLISH: PageLook = { text: TEXT_DEFAULTS, lang: "en" };
+
+function formatDate(value: string, locale?: string): string {
+  const date = new Date(value);
+
+  try {
+    return date.toLocaleDateString(locale ?? "en-US", { dateStyle: "medium" });
+  } catch {
+    return date.toLocaleDateString("en-US", { dateStyle: "medium" });
+  }
+}
+
+/** The short label for each reason a purchase or a file can't be downloaded, as the account's block shows it. */
+export function denialText(text: StorefrontText, denial: Denial): string {
+  const labels: Record<Denial, string> = {
+    revoked: text.status_revoked,
+    suspended: text.status_suspended,
+    ended: text.status_ended,
+    canceled: text.status_canceled,
+    refunded: text.status_refunded,
+    expired: text.status_expired,
+    limit: text.status_limit,
+  };
+
+  return labels[denial] ?? text.status_other;
 }
 
 const STYLES = `
@@ -43,16 +81,39 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
 code{display:block;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:8px;user-select:all;overflow-wrap:anywhere}
 .key-meta{color:var(--muted);font-size:13px;margin:-4px 0 8px}
+.brand{margin:0 0 28px;font-size:18px;font-weight:600}
+.brand img{display:block;max-width:100%;height:auto}.brand img:not([width]){max-height:64px;width:auto}
+@media (prefers-color-scheme:dark){.brand img{background:#fff;padding:8px 10px;border-radius:8px}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 a{color:inherit}
 `;
 
-function layout(title: string, body: string, head = ""): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">${head}<title>${escapeHtml(title)}</title><style>${STYLES}</style></head><body><main>${body}</main></body></html>`;
+/** The store's logo, else its name, above the page; its color on the buttons. */
+function brand(store?: StoreLook | null): { header: string; style: string; title: string } {
+  if (!store) {
+    return { header: "", style: "", title: "" };
+  }
+
+  const name = escapeHtml(store.name ?? "");
+  const logo = store.logo
+    ? `<img src="${escapeHtml(store.logo.url)}" alt="${name}"${store.logo.width ? ` width="${store.logo.width}"` : ""}>`
+    : name;
+  const color = store.color
+    ? `:root{--accent:${store.color.background};--accent-text:${store.color.text}}@media (prefers-color-scheme:dark){:root{--accent:${store.color.background};--accent-text:${store.color.text}}}`
+    : "";
+
+  return { header: logo ? `<header class="brand">${logo}</header>` : "", style: color, title: store.name ? ` · ${store.name}` : "" };
 }
 
-export function renderMessagePage(title: string, message: string): string {
-  return layout(title, `<h1>${escapeHtml(title)}</h1><p class="sub">${escapeHtml(message)}</p>`);
+function layout(title: string, body: string, head = "", look: Pick<PageLook, "lang" | "store"> = {}): string {
+  const { header, style, title: suffix } = brand(look.store);
+  const lang = look.lang ? ` lang="${escapeHtml(look.lang)}"` : "";
+
+  return `<!doctype html><html${lang}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">${head}<title>${escapeHtml(title + suffix)}</title><style>${STYLES}${style}</style></head><body><main>${header}${body}</main></body></html>`;
+}
+
+export function renderMessagePage(title: string, message: string, look: Pick<PageLook, "lang" | "store"> = ENGLISH): string {
+  return layout(title, `<h1>${escapeHtml(title)}</h1><p class="sub">${escapeHtml(message)}</p>`, "", look);
 }
 
 /**
@@ -66,6 +127,7 @@ export function renderStartingPage(destination: string): string {
     "Your download is starting",
     `<h1>Your download is starting</h1><p class="sub">If nothing happens in a few seconds, <a href="${url}" rel="noreferrer">start it here</a>.</p>`,
     `<meta http-equiv="refresh" content="0;url=${url}">`,
+    ENGLISH,
   );
 }
 
@@ -77,6 +139,7 @@ export interface DownloadsPage {
   notice?: string | null;
   /** The notice is good news (a download started), not a problem */
   noticeOk?: boolean;
+  look?: PageLook;
 }
 
 const SIZE_UNITS = ["KB", "MB", "GB"];
@@ -102,55 +165,54 @@ export function formatSize(bytes?: number | null): string {
   return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${SIZE_UNITS[unit]}`;
 }
 
-function fileFacts(deliverable: ItemView["deliverables"][number]): string {
+function fileFacts(text: StorefrontText, deliverable: ItemView["deliverables"][number]): string {
   const extension = deliverable.source === "bucket" ? (deliverable.filename ?? "").split(".").pop() : "";
+  const left = deliverable.downloads_left;
 
   return [
     extension && extension.length <= 10 ? extension.toUpperCase() : null,
     formatSize(deliverable.size),
-    deliverable.version ? `Version ${deliverable.version}` : null,
+    deliverable.version ? fill(text.version, { version: deliverable.version }) : null,
     // At zero the row itself says "No downloads left"
-    deliverable.downloads_left === null || deliverable.downloads_left === 0
-      ? null
-      : `${deliverable.downloads_left} ${deliverable.downloads_left === 1 ? "download" : "downloads"} left`,
+    left === null || left === 0 ? null : fill(left === 1 ? text.left_one : text.left_other, { count: left }),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-function renderItem(page: DownloadsPage, item: ItemView): string {
+function renderItem(page: DownloadsPage, look: PageLook, item: ItemView): string {
+  const { text, locale } = look;
   const { grant } = item;
   const meta = item.denial
     ? ""
     : grant.date_expires
-      ? `<p class="meta">Available until ${escapeHtml(formatDate(grant.date_expires))}</p>`
+      ? `<p class="meta">${escapeHtml(fill(text.until, { date: formatDate(grant.date_expires, locale) }))}</p>`
       : "";
 
   const files = item.deliverables
     .map((deliverable) => {
-      const facts = fileFacts(deliverable);
-      const verb = deliverable.source === "bucket" ? "Download" : "Open";
+      const facts = fileFacts(text, deliverable);
+      const verb = deliverable.source === "bucket" ? text.download : text.open;
       // Text, not a disabled button: a disabled button can't be focused, so
       // keyboard and screen reader users would never learn why
       const control = deliverable.denial
-        ? `<span class="ended">${deliverable.denial === "limit" ? "No downloads left" : "Not available"}</span>`
+        ? `<span class="ended">${escapeHtml(deliverable.denial === "limit" ? text.status_limit : text.status_other)}</span>`
         : item.consent_until
-          ? `<span class="ended">Ready when you agree</span>`
-          : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="product" value="${escapeHtml(grant.product_id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${verb}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
+          ? `<span class="ended">${escapeHtml(text.status_consent)}</span>`
+          : `<form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="grant" value="${escapeHtml(grant.id)}"><input type="hidden" name="product" value="${escapeHtml(grant.product_id)}"><input type="hidden" name="deliverable" value="${escapeHtml(deliverable.id)}"><button type="submit">${escapeHtml(verb)}<span class="sr"> ${escapeHtml(deliverable.name)}</span></button></form>`;
 
       return `<li><div><span class="name">${escapeHtml(deliverable.name)}</span>${facts ? `<span class="facts">${escapeHtml(facts)}</span>` : ""}</div>${control}</li>`;
     })
     .join("");
 
   const keys = item.license_keys.length
-    ? `<div class="keys"><h3>${item.license_keys.length === 1 ? "License key" : "License keys"}</h3>${item.license_keys
+    ? `<div class="keys"><h3>${escapeHtml(item.license_keys.length === 1 ? text.keys_one : text.keys_other)}</h3>${item.license_keys
         .map((key) => {
+          const limit = key.activation_limit;
           const notes = [
-            key.status === "revoked" ? "Revoked" : null,
-            key.date_expires ? `Valid until ${formatDate(key.date_expires)}` : null,
-            key.activation_limit
-              ? `${key.activations_used} of ${key.activation_limit} activations used`
-              : null,
+            key.status === "revoked" ? text.key_revoked : null,
+            key.date_expires ? fill(text.key_until, { date: formatDate(key.date_expires, locale) }) : null,
+            limit ? fill(limit === 1 ? text.key_devices_one : text.key_devices_other, { used: key.activations_used, count: limit }) : null,
           ].filter(Boolean);
 
           return `<code>${escapeHtml(key.key)}</code>${notes.length ? `<p class="key-meta">${escapeHtml(notes.join(" · "))}</p>` : ""}`;
@@ -163,28 +225,32 @@ function renderItem(page: DownloadsPage, item: ItemView): string {
 
   // A used-up file is a dead end without a next step
   const usedUp = !item.denial && item.deliverables.some((deliverable) => deliverable.denial === "limit");
-  const more = usedUp ? `<p class="meta">Need to download again? Reply to the email this link came in and ask the store for more downloads.</p>` : "";
+  const more = usedUp ? `<p class="meta">${escapeHtml(text.page_ask_more)}</p>` : "";
 
-  return `<section class="item"><h2>${escapeHtml(item.product_name)}${item.variant_name ? `<span class="variant">${escapeHtml(item.variant_name)}</span>` : ""}</h2>${meta}${item.denial ? `<p class="notice">${escapeHtml(DENIAL_MESSAGES[item.denial])}</p>` : ""}${how}${files ? `<ul>${files}</ul>` : ""}${more}${item.denial ? "" : keys}</section>`;
+  return `<section class="item"><h2>${escapeHtml(item.product_name)}${item.variant_name ? `<span class="variant">${escapeHtml(item.variant_name)}</span>` : ""}</h2>${meta}${item.denial ? `<p class="notice">${escapeHtml(denialText(text, item.denial))}</p>` : ""}${how}${files ? `<ul>${files}</ul>` : ""}${more}${item.denial ? "" : keys}</section>`;
 }
 
 export function renderDownloadsPage(page: DownloadsPage): string {
-  const title = page.orderNumber ? `Downloads for order ${page.orderNumber}` : "Your downloads";
+  const look = page.look ?? ENGLISH;
+  const { text, locale } = look;
+  const title = page.orderNumber ? fill(text.page_title, { number: page.orderNumber }) : text.title;
   // Announced when the page loads after a button press
   const notice = page.notice ? `<p class="notice${page.noticeOk ? " ok" : ""}" role="${page.noticeOk ? "status" : "alert"}">${escapeHtml(page.notice)}</p>` : "";
   // Buyers in the EU, the EEA and the UK agree to immediate access before their first download: one answer for
   // the whole order, asked above its items
   const waiting = page.items.find((item) => !item.denial && item.consent_until);
   const consent = waiting
-    ? `<section class="item consent" aria-labelledby="consent-title"><h2 id="consent-title">Before you download</h2><p>You can cancel this purchase within 14 days of buying it. To get your downloads now, you ask us to deliver them right away and accept that you can then no longer cancel for a refund.</p><form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="agree" value="1"><button type="submit">I agree, show my downloads</button></form><p class="meta">Not sure yet? Your downloads unlock by themselves on ${escapeHtml(formatDate(waiting.consent_until!))}.</p></section>`
+    ? `<section class="item consent" aria-labelledby="consent-title"><h2 id="consent-title">${escapeHtml(text.consent_title)}</h2><p>${escapeHtml(text.consent_text)}</p><form method="post"><input type="hidden" name="order" value="${escapeHtml(page.orderId)}"><input type="hidden" name="token" value="${escapeHtml(page.token)}"><input type="hidden" name="agree" value="1"><button type="submit">${escapeHtml(text.consent_agree)}</button></form><p class="meta">${escapeHtml(fill(text.consent_later, { date: formatDate(waiting.consent_until!, locale) }))}</p></section>`
     : "";
   const items = page.items.length
-    ? page.items.map((item) => renderItem(page, item)).join("")
-    : `<p class="sub">There's nothing to download for this order yet. If you just paid, give it a minute and reload this page.</p>`;
+    ? page.items.map((item) => renderItem(page, look, item)).join("")
+    : `<p class="sub">${escapeHtml(text.page_empty)}</p>`;
 
   return layout(
     title,
-    `<h1>${escapeHtml(title)}</h1><p class="sub">This link is only for you. Keep the email it came in so you can come back.</p>${notice}${consent}${items}`,
+    `<h1>${escapeHtml(title)}</h1><p class="sub">${escapeHtml(text.page_intro)}</p>${notice}${consent}${items}`,
+    "",
+    look,
   );
 }
 

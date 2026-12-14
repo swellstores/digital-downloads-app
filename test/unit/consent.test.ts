@@ -113,7 +113,7 @@ describe("agreeing on the emailed page", () => {
 
     const first = await ((await get(request(fake, { method: "GET", data: { order: order.id, token } }))) as Response).text();
     expect(first).toContain("Before you download");
-    expect(first).toContain("Ready when you agree");
+    expect(first).toContain("Unlocks when you agree");
     expect(first).not.toContain("KEY-ABC");
     expect(first).not.toContain('name="deliverable"');
 
