@@ -1,6 +1,6 @@
 import { buildLibrary, type Library } from "../../functions/lib/library";
 import { orderPage } from "../../functions/lib/order-page";
-import { readText, type StorefrontText } from "./storefront-text";
+import { localeOf, readText, type StorefrontText } from "../../functions/lib/storefront-text";
 
 // What the app's storefront blocks (frontend/public/embed.js) read through the storefront's app proxy, with the
 // words they show in the shopper's language. Each answer is {status, value?, text}: the shape a host gives a block as
@@ -16,12 +16,6 @@ export type LibraryAnswer =
 export type OrderAnswer =
   | { status: "ok"; value: Exclude<Awaited<ReturnType<typeof orderPage>>, { status: string }>; text: StorefrontText }
   | { status: "not_found" | "error"; text?: StorefrontText };
-
-const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
-
-export function localeOf(value: string | null | undefined): string | undefined {
-  return value && LOCALE.test(value) ? value : undefined;
-}
 
 // The app's settings, read once for the request and started first: the words come from them, and the library and the
 // order page read their delivery settings from the same answer, so they cost no round of their own (each round

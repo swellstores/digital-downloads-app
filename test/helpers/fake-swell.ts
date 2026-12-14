@@ -159,7 +159,15 @@ function uniqueError(field: string) {
   });
 }
 
-export function createFakeSwell(options: { settings?: Record<string, any> } = {}): FakeSwell {
+export function createFakeSwell(
+  options: {
+    settings?: Record<string, any>;
+    /** The store's email branding (/settings/notifications) */
+    branding?: Record<string, any>;
+    /** The store's details (/:details): name, locale */
+    details?: Record<string, any>;
+  } = {},
+): FakeSwell {
   const db = new Map<string, Doc[]>();
   const notifications: SentNotification[] = [];
 
@@ -186,6 +194,14 @@ export function createFakeSwell(options: { settings?: Record<string, any> } = {}
 
   const api = {
     get: (async (url: string, query: Record<string, any> = {}) => {
+      if (url === "/settings/notifications") {
+        return clone(options.branding ?? {});
+      }
+
+      if (url === "/:details") {
+        return clone(options.details ?? {});
+      }
+
       if (url.startsWith("/settings/")) {
         return { id: APP_OBJECT_ID, ...clone(options.settings ?? {}) };
       }

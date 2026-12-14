@@ -1,7 +1,7 @@
 import { readAppBlocks } from "@swell/apps-sdk/blocks";
 import { describe, expect, it } from "vitest";
 import { libraryAnswer, orderAnswer, textAnswer } from "../../frontend/lib/storefront-blocks";
-import { readText, TEXT_DEFAULTS } from "../../frontend/lib/storefront-text";
+import { readText, TEXT_DEFAULTS } from "../../functions/lib/storefront-text";
 // @ts-expect-error: vite reads the file as text; the test tsconfig has no types for ?raw
 import embedSource from "../../frontend/public/embed.js?raw";
 import textSettings from "../../settings/text.json";

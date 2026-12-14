@@ -19,6 +19,8 @@ export interface AppSettings {
   delivery: DeliverySettings;
   licenses: LicenseSettings;
   storage: StorageSettings;
+  /** The whole record, for the Storefront text and its translations (storefront-text.ts readText) */
+  raw: Record<string, any>;
 }
 
 // Installed apps start with empty settings: defaults in settings/*.json are
@@ -39,5 +41,6 @@ export async function getSettings(req: SwellRequest): Promise<AppSettings> {
       grace_days: all.licenses?.grace_days ?? DEFAULT_GRACE_DAYS,
     },
     storage: all.storage ?? {},
+    raw: all,
   };
 }

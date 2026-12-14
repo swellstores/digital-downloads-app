@@ -59,7 +59,9 @@ Only orders placed while signed in show their files and keys in an account. Swel
 
 The emailed downloads page opens on the storefront the order came from: its verified domain, or its swell.store address. For a headless storefront, an order from the dashboard or the API, or a storefront behind a password, it opens on your swell.store address instead.
 
-To change the words in the blocks, open the app's settings, **Storefront text**. Leave a field empty for the default. Each can be translated for your store's languages. The emailed downloads page is in English.
+To change the words in the blocks and on the emailed downloads page, open the app's settings, **Storefront text**. Leave a field empty for the default. Each can be translated for your store's languages. The emailed downloads page uses the translation for the language the buyer shopped in, or else the one their browser asks for, and writes dates their way.
+
+The emailed downloads page shows the logo and button color from your email branding, under **Settings → Notifications**, so it matches the email it's linked from. Without a logo it shows your store's name.
 
 ### Selling license keys
 
@@ -105,7 +107,7 @@ Open the **Import** page:
 
 Buyers in the EU, the EEA and the UK may cancel an online purchase within 14 days, unless they ask for the download right away and accept that they lose that right. To ask them, turn on **Ask EU and UK buyers to agree before their first download** under **Delivery**. The app goes by the order's billing country, or its shipping country.
 
-Until the buyer agrees, their downloads page and account list the files without download buttons, and license keys are held back from the email. "I agree, show my downloads" unlocks everything at once and records when and where they agreed; the order shows the date. A buyer who doesn't agree gets their downloads after 14 days. Ask your own lawyer to check the wording for your store. You can change it in the blocks under **Storefront text**; the emailed downloads page uses the default English wording.
+Until the buyer agrees, their downloads page and account list the files without download buttons, and license keys are held back from the email. "I agree, show my downloads" unlocks everything at once and records when and where they agreed; the order shows the date. A buyer who doesn't agree gets their downloads after 14 days. Ask your own lawyer to check the wording for your store. You can change it, on the downloads page and in the blocks, under **Storefront text**.
 
 ## Settings
 
@@ -127,7 +129,6 @@ Until the buyer agrees, their downloads page and account list the files without 
 - After a buyer opens a link, they can see its address, as with any link. Use uploaded files for anything you want to keep private.
 - Each file or link belongs to every variant or to one variant.
 - Downloads in customer accounts need a Wave theme, or a headless storefront that uses the account route, and show only orders placed while signed in.
-- The emailed downloads page is in English.
 - Downloads links for test orders without a storefront open your live store. Check those from the order's Digital delivery tab.
 - Update emails go out at about 30 a minute.
 
@@ -141,7 +142,7 @@ Until the buyer agrees, their downloads page and account list the files without 
 | An order is missing license keys | The imported keys ran out. Import more, then resend the downloads email |
 | A buyer has used all their downloads | Reset their download counts from the Buyers page or the order |
 | A signed-in customer's account shows an order without its files | The order was placed as a guest. They can choose **Email me these downloads** |
-| Files show without buttons, with "Unlocks when you agree" (account) or "Ready when you agree" (downloads page) | The buyer is in the EU or UK and hasn't agreed yet. See [EU and UK buyers](#eu-and-uk-buyers) |
+| Files show without buttons, with "Unlocks when you agree" | The buyer is in the EU or UK and hasn't agreed yet. See [EU and UK buyers](#eu-and-uk-buyers) |
 
 ## Uninstalling
 

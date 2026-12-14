@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.swell.store/schema-bundle/setting.bundled.json",
   "label": "Storefront text",
-  "description": "The words shoppers see in the Your downloads and Find your downloads blocks, and on the page after checkout. Leave a field empty to use the default shown. Words in braces, like {date}, are filled in. Each can be translated for your store's languages.",
+  "description": "The words shoppers see in the Your downloads and Find your downloads blocks, on the page after checkout and on the downloads page the email links to. Leave a field empty to use the default shown. Words in braces, like {date}, are filled in. Each can be translated for your store's languages.",
   "position": 4,
   "fields": [
     {"id": "title", "label": "Your downloads heading", "type": "text", "localized": true, "placeholder": "Your downloads"},
@@ -58,6 +58,15 @@
     {"id": "find_title", "label": "Find your downloads heading", "type": "text", "localized": true, "placeholder": "Find your downloads"},
     {"id": "find_text", "label": "Find your downloads text", "type": "textarea", "localized": true, "placeholder": "Bought without an account? Enter the email address you used and we'll send you links to your downloads."},
     {"id": "find_email", "label": "Email field label", "type": "text", "localized": true, "placeholder": "Email address"},
-    {"id": "find_button", "label": "Find your downloads button", "type": "text", "localized": true, "placeholder": "Email my downloads"}
+    {"id": "find_button", "label": "Find your downloads button", "type": "text", "localized": true, "placeholder": "Email my downloads"},
+    {"id": "page_title", "label": "Emailed page: heading ({number})", "type": "text", "localized": true, "placeholder": "Downloads for order #{number}"},
+    {"id": "page_intro", "label": "Emailed page: line under the heading", "type": "text", "localized": true, "placeholder": "This link is only for you. Keep the email it came in so you can come back."},
+    {"id": "page_empty", "label": "Emailed page: nothing to download yet", "type": "textarea", "localized": true, "placeholder": "There's nothing to download for this order yet. If you just paid, give it a minute and reload this page."},
+    {"id": "page_agreed", "label": "Emailed page: after agreeing", "type": "text", "localized": true, "placeholder": "Thanks. Your downloads are ready."},
+    {"id": "page_missing", "label": "Emailed page: download not found", "type": "text", "localized": true, "placeholder": "That download is no longer available."},
+    {"id": "page_broken", "label": "Emailed page: download not set up", "type": "text", "localized": true, "placeholder": "This download isn't set up correctly. Please contact the store."},
+    {"id": "page_ask_more", "label": "Emailed page: no downloads left", "type": "textarea", "localized": true, "placeholder": "Need to download again? Reply to the email this link came in and ask the store for more downloads."},
+    {"id": "page_invalid", "label": "Emailed page: link not valid (heading)", "type": "text", "localized": true, "placeholder": "This link isn't valid"},
+    {"id": "page_invalid_text", "label": "Emailed page: link not valid (text)", "type": "textarea", "localized": true, "placeholder": "Check that you opened the whole link from your email, or ask the store to send it again."}
   ]
 }
