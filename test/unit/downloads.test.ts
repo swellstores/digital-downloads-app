@@ -181,6 +181,13 @@ describe("downloads page language and look", () => {
     expect(html).toContain(">Open<");
   });
 
+  it("prefers the order's language to the browser's", async () => {
+    const { fake, order, token } = setup({}, { display_locale: "es-MX" }, { text: SPANISH });
+    const html = await (await open(fake, order, token, { "accept-language": "fr-FR" })).text();
+
+    expect(html).toContain("Descargas del pedido #1001");
+  });
+
   it("falls back to the browser's language, then to the store's own words", async () => {
     const { fake, order, token } = setup({}, {}, { text: SPANISH });
 
@@ -216,6 +223,12 @@ describe("downloads page language and look", () => {
     expect(html).toContain('<header class="brand"><img src="https://cdn.swell.store/test/logo.png" alt="Field Notes" width="140"></header>');
     expect(html).toContain("--accent:#ffcc00;--accent-text:#1d1d1b");
     expect(html).toContain("<title>Downloads for order #1001 · Field Notes</title>");
+  });
+
+  it("reads a logo stored as a plain file too", async () => {
+    const { fake, order, token } = setup({}, {}, { branding: { store_logo: { url: "https://cdn.swell.store/test/flat.png" } } });
+
+    expect(await (await open(fake, order, token)).text()).toContain('<img src="https://cdn.swell.store/test/flat.png" alt="">');
   });
 
   it("shows the store's name when it has no logo, and ignores a color that isn't one", async () => {

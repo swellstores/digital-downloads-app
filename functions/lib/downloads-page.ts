@@ -21,21 +21,26 @@ export type PageAnswer =
 
 const page = (html: string, status = 200): PageAnswer => ({ kind: "html", status, html });
 
-/** The app's settings and how the store looks, read together. */
-type Setup = { settings: AppSettings; store: StoreLook };
+/** The app's settings, with the Storefront text's translations for `locale`, and how the store looks. */
+type Setup = { settings: AppSettings; store: StoreLook; locale?: string };
 
-const readSetup = (req: SwellRequest): Promise<Setup> =>
-  Promise.all([getSettings(req), storeLook(req)]).then(([settings, store]) => ({ settings, store }));
+const browserOf = (req: SwellRequest) => browserLocale(req.headers?.get("accept-language"));
+
+// Read before the order is known, so in the browser's language: the order's language, when another, is read after
+const readSetup = (req: SwellRequest, locale = browserOf(req)): Promise<Setup> =>
+  Promise.all([getSettings(req, locale), storeLook(req)]).then(([settings, store]) => ({ settings, store, locale }));
 
 /**
  * The page's words: the Storefront text in the language the buyer shopped in, else the one their browser asks for,
  * when the store has a translation for it; else the store's own words, in its default language, or ours, in English.
  */
-function lookFor(req: SwellRequest, { settings, store }: Setup, order?: Order | null): PageLook {
-  const asked = localeOf(order?.display_locale) ?? browserLocale(req.headers?.get("accept-language"));
+async function lookFor(req: SwellRequest, setup: Setup, order?: Order | null): Promise<PageLook> {
+  const { store } = setup;
+  const asked = localeOf(order?.display_locale) ?? setup.locale;
   const own = localeOf(store.locale);
-  const text = readText(settings.raw, asked);
-  const lang = translated(settings.raw, asked) ? asked : Object.keys(settings.raw.text ?? {}).length ? own : "en";
+  const raw = asked === setup.locale ? setup.settings.raw : (await getSettings(req, asked)).raw;
+  const text = readText(raw, asked);
+  const lang = translated(raw, asked) ? asked : Object.keys(raw.text ?? {}).length ? own : "en";
 
   return { text, locale: asked ?? own, lang, store };
 }
@@ -60,13 +65,13 @@ async function authorize(req: SwellRequest, input: Record<string, any>): Promise
 async function orderPage(
   req: SwellRequest,
   setup: Setup,
+  look: PageLook,
   order: Order,
   grants: Grant[],
   token: string,
   options: { notice?: string; ok?: boolean; status?: number } = {},
 ) {
   const items = await describeGrants(req, grants, new Map([[order.id, order]]), undefined, setup.settings.delivery);
-  const look = lookFor(req, setup, order);
 
   return page(
     renderDownloadsPage({ orderId: order.id, token, orderNumber: order.number, items, notice: options.notice ?? null, noticeOk: options.ok, look }),
@@ -78,7 +83,11 @@ async function orderPage(
 export async function viewDownloads(req: SwellRequest, input: Record<string, any>): Promise<PageAnswer> {
   const [found, setup] = await Promise.all([authorize(req, input), readSetup(req)]);
 
-  return found ? orderPage(req, setup, found.order, found.grants, input.token) : INVALID(lookFor(req, setup));
+  if (!found) {
+    return INVALID(await lookFor(req, setup));
+  }
+
+  return orderPage(req, setup, await lookFor(req, setup, found.order), found.order, found.grants, input.token);
 }
 
 /**
@@ -95,19 +104,20 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
   ]);
 
   if (!found) {
-    return INVALID(lookFor(req, setup));
+    return INVALID(await lookFor(req, setup));
   }
 
   const { settings } = setup;
   const { order, grants } = found;
   const token = input.token;
-  const { text } = lookFor(req, setup, order);
-  const again = (notice: string, status: number) => orderPage(req, setup, order, grants, token, { notice, status });
+  const look = await lookFor(req, setup, order);
+  const { text } = look;
+  const again = (notice: string, status: number) => orderPage(req, setup, look, order, grants, token, { notice, status });
 
   // "Agree and show my downloads"
   if (input.agree) {
     await recordConsent(req, order.id, "email_page", grants);
-    return orderPage(req, setup, order, grants, token, { notice: text.page_agreed, ok: true });
+    return orderPage(req, setup, look, order, grants, token, { notice: text.page_agreed, ok: true });
   }
 
   const grant = grants.find((candidate) => candidate.id === input.grant);

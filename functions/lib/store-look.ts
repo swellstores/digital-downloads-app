@@ -32,7 +32,8 @@ export async function storeLook(req: SwellRequest): Promise<StoreLook> {
     req.swell.get("/settings/notifications").catch(() => null) as Promise<Record<string, any> | null>,
     req.swell.get("/:details").catch(() => null) as Promise<Record<string, any> | null>,
   ]);
-  const url = branding?.store_logo?.file?.url;
+  // A file field: its url on the file itself, or under `file` as images keep it
+  const url = branding?.store_logo?.url ?? branding?.store_logo?.file?.url;
   const width = Number(branding?.store_logo_width);
   const color = typeof branding?.store_color === "string" && HEX.test(branding.store_color.trim()) ? branding.store_color.trim() : null;
 

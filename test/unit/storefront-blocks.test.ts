@@ -31,14 +31,20 @@ function setup(orderValues: Record<string, any> = {}, settings: Record<string, a
 const setupProduct = (fake: FakeSwell) => fake.all("/products")[0].id;
 
 // What a route gets: a request whose settings reads are counted
+// Settings reads of either kind: settings(), or a get of the record in the shopper's languages
 function counted(fake: FakeSwell) {
   const req = request(fake);
   const read = req.swell.settings.bind(req.swell);
+  const get = req.swell.get.bind(req.swell);
   let reads = 0;
   req.swell.settings = (() => {
     reads++;
     return read();
   }) as typeof req.swell.settings;
+  req.swell.get = ((url: string, ...rest: any[]) => {
+    if (url.startsWith("/settings/")) reads++;
+    return (get as any)(url, ...rest);
+  }) as typeof req.swell.get;
   return { req, reads: () => reads };
 }
 
