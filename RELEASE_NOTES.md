@@ -1,4 +1,4 @@
-The emailed downloads page shows your buyer's language and your store's logo and color.
+The emailed downloads page in your buyer's language with your logo, Your downloads inside the account, and translations that show.
 
 - **In the buyer's language.** The downloads page linked from the email now uses your Storefront text, translated for the language the buyer shopped in, and writes dates their way. Nine new Storefront text fields, starting with "Emailed page", cover the words only that page shows.
 - **Your brand.** The page shows the logo and button color from your email branding under Settings → Notifications, or your store's name, so it matches the email it's linked from.
