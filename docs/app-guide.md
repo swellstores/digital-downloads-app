@@ -50,7 +50,7 @@ Files upload to your bucket in 16 MB parts, so large files are fine, and the buc
 
 ### Downloads on your storefront
 
-The app adds two blocks to Wave themes. In the editor, choose **Add section → Apps**:
+The app adds two blocks to Wave themes. In the editor, choose **Add section → Apps**. In themes whose account section takes app blocks, Your downloads goes inside it instead, under the account's own details: select the account section and choose **Add block → Apps**, or use the one-click Add the editor offers on the Account page:
 
 - **Your downloads.** On the Account page, it lists every product and variant the customer bought, once each (up to 100 purchases), with its files, links, license keys and the devices each key is activated on. On an order's page, it shows that order's items only. Themes made for downloads, like Pennant, place it for you.
 - **Find your downloads.** For content pages, such as a help page, and the Account page. A buyer who checked out as a guest enters their email address and gets their downloads links by email. It gives the same answer whether or not the address has bought anything.

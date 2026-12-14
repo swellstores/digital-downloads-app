@@ -196,7 +196,7 @@ describe("the storefront blocks", () => {
     expect(embeds).toMatchObject({ version: 1, script: "frontend://embed.js?v=1", integrity: "auto" });
     // As a host reads it once push has resolved the script and its hash
     const read = readAppBlocks({ ...embeds, app: "digital_downloads", name: "Digital Downloads", script: "https://store--app.swell.store/embed.js?v=1", integrity: undefined });
-    expect(read).toMatchObject({ ok: true, app: { blocks: [{ id: "downloads", pages: ["account"] }, { id: "find_downloads", pages: ["content", "account"] }] } });
+    expect(read).toMatchObject({ ok: true, app: { blocks: [{ id: "downloads", pages: ["account"], placements: ["section", "inline"], position: { page: "account", section: "account_view" } }, { id: "find_downloads", pages: ["content", "account"] }] } });
   });
 
   it("builds its markup as text, never as HTML, and posts only to the storefront's action route", () => {

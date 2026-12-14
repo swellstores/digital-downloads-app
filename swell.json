@@ -49,6 +49,8 @@
 					"pages": [
 						"account"
 					],
+					"placements": ["section", "inline"],
+					"position": { "page": "account", "section": "account_view" },
 					"props": [
 						{
 							"id": "heading",
