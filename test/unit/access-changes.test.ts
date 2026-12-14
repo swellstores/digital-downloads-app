@@ -4,7 +4,7 @@ import revokeAccess from "../../functions/revoke-access";
 import subscriptionAccess from "../../functions/subscription-access";
 import subscriptionEnded from "../../functions/subscription-ended";
 import lineAccess from "../../functions/line-access";
-import { APP_ID, createFakeSwell, objectId } from "../helpers/fake-swell";
+import { APP_ID, APP_OBJECT_ID, createFakeSwell, objectId } from "../helpers/fake-swell";
 import { PATHS, request, seedGrantedOrder, seedProduct } from "../helpers/fixtures";
 
 function setup(grantValues: Record<string, any> = {}) {
@@ -171,7 +171,7 @@ describe("order actions", () => {
     fake.find("/orders", order.id)!.$app[APP_ID].downloads_url = "https://example.com/d";
 
     await expect(action(fake, "resend_email", order.id)).resolves.toEqual({ message: "Downloads email sent." });
-    expect(fake.notifications.map((note) => note.id)).toEqual([`${APP_ID}.downloads-ready`]);
+    expect(fake.notifications.map((note) => note.id)).toEqual([`app_${APP_OBJECT_ID}.downloads-ready`]);
   });
 
   it("won't grant an unpaid order", async () => {

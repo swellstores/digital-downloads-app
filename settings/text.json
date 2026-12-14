@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.swell.store/schema-bundle/setting.bundled.json",
   "label": "Storefront text",
-  "description": "The words shoppers see in the Your downloads and Find your downloads blocks, on the page after checkout and on the downloads page the email links to. Leave a field empty to use the default shown. Words in braces, like {date}, are filled in. Each can be translated for your store's languages.",
+  "description": "The words shoppers see from the app: in the Your downloads and Find your downloads blocks and their messages, on the page after checkout, on the downloads page the email links to and while a download starts. Leave a field empty to use the default shown. Words in braces, like {date}, are filled in. Each can be translated for your store's languages.",
   "position": 4,
   "fields": [
     {"id": "title", "label": "Your downloads heading", "type": "text", "localized": true, "placeholder": "Your downloads"},
@@ -62,11 +62,24 @@
     {"id": "page_title", "label": "Emailed page: heading ({number})", "type": "text", "localized": true, "placeholder": "Downloads for order #{number}"},
     {"id": "page_intro", "label": "Emailed page: line under the heading", "type": "text", "localized": true, "placeholder": "This link is only for you. Keep the email it came in so you can come back."},
     {"id": "page_empty", "label": "Emailed page: nothing to download yet", "type": "textarea", "localized": true, "placeholder": "There's nothing to download for this order yet. If you just paid, give it a minute and reload this page."},
-    {"id": "page_agreed", "label": "Emailed page: after agreeing", "type": "text", "localized": true, "placeholder": "Thanks. Your downloads are ready."},
-    {"id": "page_missing", "label": "Emailed page: download not found", "type": "text", "localized": true, "placeholder": "That download is no longer available."},
-    {"id": "page_broken", "label": "Emailed page: download not set up", "type": "text", "localized": true, "placeholder": "This download isn't set up correctly. Please contact the store."},
+    {"id": "page_agreed", "label": "After agreeing", "type": "text", "localized": true, "placeholder": "Thanks. Your downloads are ready."},
+    {"id": "page_missing", "label": "Download not found", "type": "text", "localized": true, "placeholder": "That download is no longer available."},
+    {"id": "page_broken", "label": "Download not set up", "type": "text", "localized": true, "placeholder": "This download isn't set up correctly. Please contact the store."},
     {"id": "page_ask_more", "label": "Emailed page: no downloads left", "type": "textarea", "localized": true, "placeholder": "Need to download again? Reply to the email this link came in and ask the store for more downloads."},
     {"id": "page_invalid", "label": "Emailed page: link not valid (heading)", "type": "text", "localized": true, "placeholder": "This link isn't valid"},
-    {"id": "page_invalid_text", "label": "Emailed page: link not valid (text)", "type": "textarea", "localized": true, "placeholder": "Check that you opened the whole link from your email, or ask the store to send it again."}
+    {"id": "page_invalid_text", "label": "Emailed page: link not valid (text)", "type": "textarea", "localized": true, "placeholder": "Check that you opened the whole link from your email, or ask the store to send it again."},
+    {"id": "msg_download_not_found", "label": "Message: download not found", "type": "text", "localized": true, "placeholder": "That download wasn't found."},
+    {"id": "msg_order_not_found", "label": "Message: order not found", "type": "text", "localized": true, "placeholder": "That order wasn't found."},
+    {"id": "msg_device_not_found", "label": "Message: device not found", "type": "text", "localized": true, "placeholder": "That device wasn't found."},
+    {"id": "msg_consent_needed", "label": "Message: download before agreeing", "type": "text", "localized": true, "placeholder": "Agree to immediate access first."},
+    {"id": "msg_device_removed", "label": "Message: device removed", "type": "text", "localized": true, "placeholder": "Device removed. You can activate your key somewhere else now."},
+    {"id": "msg_email_sent", "label": "Message: downloads emailed again", "type": "text", "localized": true, "placeholder": "We've emailed your downloads for this order. Check your inbox in a few minutes."},
+    {"id": "find_sent", "label": "Message: after Find your downloads", "type": "textarea", "localized": true, "placeholder": "If we found purchases for that email address, we've sent links to it. Check your inbox and spam folder in a few minutes."},
+    {"id": "find_invalid", "label": "Message: email address not valid", "type": "text", "localized": true, "placeholder": "Enter the email address you bought with."},
+    {"id": "start_title", "label": "Download starting: heading", "type": "text", "localized": true, "placeholder": "Your download is starting"},
+    {"id": "start_text", "label": "Download starting: text ([words] become the link)", "type": "text", "localized": true, "placeholder": "If nothing happens in a few seconds, [start it here]."},
+    {"id": "link_expired_title", "label": "Download link expired: heading", "type": "text", "localized": true, "placeholder": "This download link has expired"},
+    {"id": "link_expired_text", "label": "Download link expired: text", "type": "text", "localized": true, "placeholder": "Go back to your downloads and choose Download again."},
+    {"id": "link_ended_title", "label": "Download not available: heading", "type": "text", "localized": true, "placeholder": "This download isn't available"}
   ]
 }

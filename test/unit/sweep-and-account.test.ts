@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { get as accountDownloads } from "../../functions/account-downloads";
 import notifyBatch, { BATCH_INTERVAL_MS } from "../../functions/notify-batch";
 import notifySweep from "../../functions/notify-sweep";
-import { APP_ID, createFakeSwell } from "../helpers/fake-swell";
+import { APP_ID, APP_OBJECT_ID, createFakeSwell } from "../helpers/fake-swell";
 import { PATHS, request, seedGrantedOrder, seedProduct } from "../helpers/fixtures";
 
 describe("notify-batch", () => {
@@ -30,7 +30,7 @@ describe("notify-batch", () => {
     expect(emailed.every((path) => path.startsWith(`${PATHS.grants}/`))).toBe(true);
     expect(emailed).not.toContain(`${PATHS.grants}/${revoked.grant.id}`);
     expect(fake.notifications[0]).toMatchObject({
-      id: `${APP_ID}.file-updated`,
+      id: `app_${APP_OBJECT_ID}.file-updated`,
       data: { product_name: "Presets", message: "v2 is out", downloads_url: expect.stringContaining(`/downloads?order=${buyers[0].order.id}&token=`) },
     });
 

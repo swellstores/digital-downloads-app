@@ -1,5 +1,5 @@
 import { accessToken, grantsPath, listGrants } from "./lib/grants";
-import { downloadsBase, downloadsUrl as buildDownloadsUrl } from "./lib/links";
+import { downloadsBase, downloadsUrl as buildDownloadsUrl, notifyId } from "./lib/links";
 import type { Order, Page, Product } from "./lib/types";
 
 export const config: SwellConfig = {
@@ -62,11 +62,12 @@ export default async function (req: SwellRequest) {
 
   const orderIds = [...new Set(grants.map((grant) => grant.order_id))];
 
-  const [product, orders]: [Product | null, Page<Order> | null] = await Promise.all([
+  const [product, orders, emailId]: [Product | null, Page<Order> | null, string] = await Promise.all([
     req.swell.get(`/products/${job.product_id}`),
     orderIds.length
       ? req.swell.get("/orders", { where: { id: { $in: orderIds } }, limit: orderIds.length })
       : null,
+    notifyId(req, "file-updated"),
   ]);
 
   const ordersById = new Map((orders?.results ?? []).map((order) => [order.id, order]));
@@ -107,9 +108,9 @@ export default async function (req: SwellRequest) {
             ? {
                 date_update_notified: now,
                 $notify: {
-                  id: `${req.appId}.file-updated`,
+                  id: emailId,
                   data: {
-                    product_name: product?.name ?? "your purchase",
+                    product_name: product?.name ?? null,
                     message: job.message ?? null,
                     downloads_url: downloadsUrl,
                   },

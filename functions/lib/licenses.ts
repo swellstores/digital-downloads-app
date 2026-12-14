@@ -2,6 +2,7 @@ import { addDays } from "./access";
 import { isUniqueViolation } from "./errors";
 import type { Activation, DigitalConfig, Grant, LicenseKey, Page, Subscription } from "./types";
 import { normalizeKey } from "./key-text";
+import { notifyId } from "./links";
 import { mapLimit } from "./util";
 
 export { normalizeKey };
@@ -374,7 +375,7 @@ export async function warnIfLow(
   await req.swell.put(`/products/${productId}`, {
     ...req.appValues({ date_keys_low_notified: new Date().toISOString() }),
     $notify: {
-      id: `${req.appId}.license-keys-low`,
+      id: await notifyId(req, "license-keys-low"),
       data: {
         available,
         missing: use.missing,

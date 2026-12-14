@@ -67,6 +67,36 @@
       "type": "json",
       "readonly": true,
       "description": "Counts by deliverable id"
+    },
+    {
+      "id": "date_consent",
+      "label": "Agreed to immediate access",
+      "type": "datetime",
+      "readonly": true
+    },
+    {
+      "id": "consent_place",
+      "label": "Where they agreed",
+      "type": "select",
+      "readonly": true,
+      "options": [
+        { "value": "account", "label": "Account" },
+        { "value": "confirmation", "label": "Page after checkout" },
+        { "value": "email_page", "label": "Emailed downloads page" }
+      ]
+    },
+    {
+      "id": "consent_locale",
+      "label": "Language",
+      "type": "text",
+      "readonly": true
+    },
+    {
+      "id": "consent_words",
+      "label": "What they agreed to",
+      "type": "textarea",
+      "readonly": true,
+      "description": "The words the buyer saw when they agreed, from your Storefront text at the time"
     }
   ],
   "views": [
@@ -107,7 +137,13 @@
           "fields": [{ "id": "download_limit" }, { "id": "date_expires" }]
         },
         { "id": "date_last_download" },
-        { "id": "download_counts" }
+        { "id": "download_counts" },
+        {
+          "type": "field_row",
+          "fields": [{ "id": "date_consent" }, { "id": "consent_place" }, { "id": "consent_locale" }],
+          "conditions": { "date_consent": { "$ne": null } }
+        },
+        { "id": "consent_words", "conditions": { "consent_words": { "$ne": null } } }
       ]
     }
   ]

@@ -12,7 +12,7 @@ import {
 import { loadCatalog, type CatalogEntry } from "./catalog";
 import { isUniqueViolation } from "./errors";
 import { adoptKeys, issueKeys, listKeys, setKeysStatus, warnIfLow, type PoolUse } from "./licenses";
-import { downloadsBase, downloadsUrl } from "./links";
+import { downloadsBase, downloadsUrl, notifyId } from "./links";
 import { getSettings, type DeliverySettings } from "./settings";
 import { randomToken } from "./tokens";
 import { mapLimit } from "./util";
@@ -358,7 +358,7 @@ export async function writeOrderAccess(
   };
 
   const $notify = email
-    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog, email.delivery)
+    ? await downloadsNotification(req, order, next.downloads_url!, email.grants, email.catalog, email.delivery, appObjectId)
     : undefined;
 
   await req.swell.put(`/orders/${order.id}`, {
@@ -376,18 +376,16 @@ async function downloadsNotification(
   grants: Grant[],
   catalog: Map<string, CatalogEntry>,
   delivery?: DeliverySettings,
+  appObjectId?: string | null,
 ) {
   // As the buyer sees it: a purchase waiting for their agreement comes without its keys
-  const items = await describeGrants(
-    req,
-    grants,
-    new Map([[order.id, order]]),
-    catalog,
-    delivery ?? (await getSettings(req)).delivery,
-  );
+  const [items, id] = await Promise.all([
+    describeGrants(req, grants, new Map([[order.id, order]]), catalog, delivery ?? (await getSettings(req)).delivery),
+    notifyId(req, "downloads-ready", appObjectId),
+  ]);
 
   return {
-    id: `${req.appId}.downloads-ready`,
+    id,
     data: {
       downloads_url: downloadsUrl,
       downloads: items
@@ -434,23 +432,42 @@ export async function setOrderGrantsStatus(
   return grants;
 }
 
+/** What the buyer agreed to: the words they were shown, and their language when it's known. */
+export interface ConsentShown {
+  locale: string | null;
+  words: string;
+}
+
 /**
  * The buyer agreed to immediate access for an order: kept on each of its purchases that doesn't have it yet, with
- * where they agreed (account, confirmation or email_page). `grants`: the order's, when already read.
+ * where they agreed (account, confirmation or email_page), the words they saw and in which language. A purchase
+ * that already has an agreement keeps the first. `grants`: the order's, when already read.
  */
-export async function recordConsent(req: SwellRequest, orderId: string, place: string, grants?: Grant[]): Promise<void> {
+export async function recordConsent(
+  req: SwellRequest,
+  orderId: string,
+  place: string,
+  shown: ConsentShown,
+  grants?: Grant[],
+): Promise<void> {
   const now = new Date().toISOString();
   const waiting = (grants ?? (await listGrants(req, { order_id: orderId }))).filter((grant) => !grant.date_consent);
+  const values = {
+    date_consent: now,
+    consent_place: place,
+    consent_locale: shown.locale,
+    consent_words: shown.words.slice(0, CONSENT_WORDS_MAX),
+  };
 
-  await Promise.all(
-    waiting.map((grant) => req.swell.put(`${grantsPath(req)}/${grant.id}`, { date_consent: now, consent_place: place })),
-  );
+  await Promise.all(waiting.map((grant) => req.swell.put(`${grantsPath(req)}/${grant.id}`, values)));
 
   for (const grant of waiting) {
-    grant.date_consent = now;
-    grant.consent_place = place;
+    Object.assign(grant, values);
   }
 }
+
+// Room for a long agreement; anything longer is cut, so one record stays small
+const CONSENT_WORDS_MAX = 2000;
 
 export interface DeliverableView {
   id: string;

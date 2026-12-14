@@ -10,16 +10,6 @@ export type Denial =
   | "expired"
   | "limit";
 
-export const DENIAL_MESSAGES: Record<Denial, string> = {
-  revoked: "Access to this purchase has been removed.",
-  suspended: "Downloads are paused while your subscription isn't active.",
-  ended: "Your subscription has ended, so its downloads are no longer available.",
-  canceled: "This order was canceled.",
-  refunded: "This order was refunded.",
-  expired: "Your download period has ended.",
-  limit: "You've used all the downloads for this item.",
-};
-
 const DAY_MS = 86_400_000;
 
 /** A child collection can come back as a plain array or as a page of results. */
@@ -140,8 +130,6 @@ export function consentUntil(
 
   return WITHDRAWAL_COUNTRIES.has(country) && until > now ? until.toISOString() : null;
 }
-
-export const CONSENT_NEEDED = "Agree to immediate access first, on your downloads page.";
 
 /** Downloads left for one deliverable, or null when unlimited. */
 export function downloadsLeft(grant: Grant, deliverableId: string): number | null {

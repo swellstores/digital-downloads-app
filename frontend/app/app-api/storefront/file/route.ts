@@ -3,8 +3,9 @@ import { loadCatalog } from "../../../../../functions/lib/catalog";
 import { destinationFor } from "../../../../../functions/lib/delivery";
 import { isUniqueViolation } from "../../../../../functions/lib/errors";
 import { getOrder, grantsPath } from "../../../../../functions/lib/grants";
-import { renderMessagePage, renderStartingPage } from "../../../../../functions/lib/html";
+import { renderMessagePage, renderStartingPage, type PageLook } from "../../../../../functions/lib/html";
 import { getSettings } from "../../../../../functions/lib/settings";
+import { browserLocale, denialText, readText, translated } from "../../../../../functions/lib/storefront-text";
 import { readLinkToken } from "../../../../../functions/lib/signing";
 import type { Grant } from "../../../../../functions/lib/types";
 import { functionReq, storefrontContext } from "@/lib/swell";
@@ -20,7 +21,12 @@ const LARGE_SECONDS = 3600;
 
 const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Content-Type": "text/html; charset=utf-8" };
 
-const refuse = (status: number, title: string, message: string) => new Response(renderMessagePage(title, message), { status, headers: HEADERS });
+const refuse = (status: number, title: string, message: string, look?: PageLook) =>
+  new Response(renderMessagePage(title, message, look), { status, headers: HEADERS });
+
+// Swell's signed context is missing, so the store's own words can't be read: the only page in English. A link from
+// the store always has it; this is for an address opened some other way.
+const OUTSIDE = () => refuse(403, "This link only works from the store", "Go back to the store and choose Download again.");
 
 // Link checkers ask with HEAD: answering it uses nothing up
 export function HEAD() {
@@ -32,11 +38,19 @@ export async function GET(request: Request) {
   try {
     context = await storefrontContext(request);
   } catch {
-    return refuse(403, "This link only works from the store", "Go back to the store and choose Download again.");
+    return OUTSIDE();
   }
   const req = functionReq(context, request);
+  // The page's words are the Storefront text in the browser's language: the same read as the delivery settings
+  const locale = browserLocale(request.headers.get("accept-language"));
+  const settingsRead = getSettings(req, locale);
+  settingsRead.catch(() => undefined);
+  const lookOf = (raw: Record<string, any>): PageLook => ({ text: readText(raw, locale), lang: translated(raw, locale) ? locale : undefined });
+  const expired = async () => {
+    const { text, lang } = lookOf((await settingsRead).raw);
+    return refuse(410, text.link_expired_title, text.link_expired_text, { text, lang });
+  };
   const claims = await readLinkToken(req, new URL(request.url).searchParams.get("t"));
-  const expired = () => refuse(410, "This download link has expired", "Go back to your downloads and choose Download again.");
   if (!claims || typeof claims.g !== "string" || typeof claims.d !== "string" || typeof claims.u !== "string") return expired();
   // The ticket is the signed-in buyer's own: someone else's copy of the address does nothing
   if (claims.a && claims.a !== context.accountId) return expired();
@@ -56,19 +70,21 @@ export async function GET(request: Request) {
     req.swell.get(`${grantsPath(req)}/${claims.g}`) as Promise<Grant | null>,
     getOrder(req, claims.o),
     loadCatalog(req, [claims.p]),
-    getSettings(req),
+    settingsRead,
   ]);
+  const look = lookOf(settings.raw);
   if (taken) return expired();
-  if (!grant || !order || grant.order_id !== order.id || grant.product_id !== claims.p || grantDenial(grant, order)) {
-    return refuse(403, "This download isn't available", "Your access to this purchase has ended.");
+  const denial = grant && order ? grantDenial(grant, order) : null;
+  if (!grant || !order || grant.order_id !== order.id || grant.product_id !== claims.p || denial) {
+    return refuse(403, look.text.link_ended_title, denial ? denialText(look.text, denial) : look.text.page_missing, look);
   }
 
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find((d) => d.id === claims.d);
   const destination = deliverable
     ? await destinationFor(req, deliverable, { seconds: (deliverable.size ?? 0) > LARGE_BYTES ? LARGE_SECONDS : undefined, inline: claims.v === 1, storage: settings.storage })
     : null;
-  if (!destination) return refuse(503, "This download isn't set up correctly", "Please contact the store.");
+  if (!destination) return refuse(503, look.text.link_ended_title, look.text.page_broken, look);
 
   // A redirect, with a page that goes to the same place for a browser the redirect's address didn't reach
-  return new Response(renderStartingPage(destination), { status: 303, headers: { ...HEADERS, Location: destination } });
+  return new Response(renderStartingPage(destination, look), { status: 303, headers: { ...HEADERS, Location: destination } });
 }

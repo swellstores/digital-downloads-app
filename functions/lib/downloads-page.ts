@@ -2,10 +2,10 @@ import { consentUntil, deliverablesForVariant, downloadDenial } from "./access";
 import { loadCatalog } from "./catalog";
 import { countDownload, destinationFor } from "./delivery";
 import { accessToken, describeGrants, getOrder, listGrants, recordConsent } from "./grants";
-import { denialText, renderDownloadsPage, renderMessagePage, type PageLook } from "./html";
+import { renderDownloadsPage, renderMessagePage, type PageLook } from "./html";
 import { getSettings, type AppSettings } from "./settings";
 import { storeLook, type StoreLook } from "./store-look";
-import { browserLocale, localeOf, readText, translated } from "./storefront-text";
+import { browserLocale, consentLocale, consentWords, denialText, localeOf, readText, translated } from "./storefront-text";
 import { isObjectId, safeEqual } from "./tokens";
 import type { Grant, Order } from "./types";
 
@@ -17,7 +17,7 @@ import type { Grant, Order } from "./types";
  */
 export type PageAnswer =
   | { kind: "html"; status: number; html: string }
-  | { kind: "redirect"; location: string };
+  | { kind: "redirect"; location: string; look: PageLook };
 
 const page = (html: string, status = 200): PageAnswer => ({ kind: "html", status, html });
 
@@ -116,7 +116,9 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
 
   // "Agree and show my downloads"
   if (input.agree) {
-    await recordConsent(req, order.id, "email_page", grants);
+    const raw = look.locale === setup.locale ? settings.raw : (await getSettings(req, look.locale)).raw;
+    const locale = await consentLocale(raw, look.locale, async () => setup.store.locale);
+    await recordConsent(req, order.id, "email_page", { locale, words: consentWords(text) }, grants);
     return orderPage(req, setup, look, order, grants, token, { notice: text.page_agreed, ok: true });
   }
 
@@ -153,5 +155,5 @@ export async function pressDownload(req: SwellRequest, input: Record<string, any
 
   await countDownload(req, grant, deliverable, "email_page");
 
-  return { kind: "redirect", location: destination };
+  return { kind: "redirect", location: destination, look };
 }

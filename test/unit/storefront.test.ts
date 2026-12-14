@@ -92,7 +92,7 @@ describe("storefront actions", () => {
 
     fake.find(PATHS.grants, grant.id)!.download_counts = { [deliverables[0].id]: 2 };
     expect(await call(fake, order.account_id, { kind: "action", id: "download", input: { grant: grant.id, file: deliverables[0].id } })).toMatchObject({
-      message: { tone: "error", text: "You've used all the downloads for this item." },
+      message: { tone: "error", text: "No downloads left" },
     });
   });
 
@@ -224,5 +224,24 @@ describe("which orders show in the account", () => {
       const answer = (await call(fake, order.account_id, { kind: "action", id: "download", input: { grant: grant.id, file: deliverables[0].id } })) as any;
       expect(Boolean(answer.redirect)).toBe(works);
     }
+  });
+});
+
+describe("messages in the shopper's language", () => {
+  it("answers in the Storefront text's translation for the language the storefront sends", async () => {
+    const { grant, deliverables } = setup();
+    const spanish = createFakeSwell({
+      settings: { $locale: { es: { text: { sign_in: "Inicia sesión para ver tus descargas", find_invalid: "Escribe el correo con el que compraste." } } } },
+    });
+
+    expect(await call(spanish, null, { kind: "action", id: "download", locale: "es-MX", input: { grant: grant.id, file: deliverables[0].id } })).toMatchObject({
+      message: { tone: "error", text: "Inicia sesión para ver tus descargas" },
+    });
+    expect(await call(spanish, null, { kind: "action", id: "find_downloads", locale: "es", input: { email: "nope" } })).toMatchObject({
+      errors: { email: "Escribe el correo con el que compraste." },
+    });
+    expect(await call(spanish, null, { kind: "action", id: "find_downloads", input: { email: "nope" } })).toMatchObject({
+      errors: { email: "Enter the email address you bought with." },
+    });
   });
 });

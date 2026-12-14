@@ -1,7 +1,6 @@
-import type { Denial } from "./access";
 import type { ItemView } from "./grants";
 import type { StoreLook } from "./store-look";
-import { fill, TEXT_DEFAULTS, type StorefrontText } from "./storefront-text";
+import { denialText, fill, TEXT_DEFAULTS, type StorefrontText } from "./storefront-text";
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -35,21 +34,6 @@ function formatDate(value: string, locale?: string): string {
   } catch {
     return date.toLocaleDateString("en-US", { dateStyle: "medium" });
   }
-}
-
-/** The short label for each reason a purchase or a file can't be downloaded, as the account's block shows it. */
-export function denialText(text: StorefrontText, denial: Denial): string {
-  const labels: Record<Denial, string> = {
-    revoked: text.status_revoked,
-    suspended: text.status_suspended,
-    ended: text.status_ended,
-    canceled: text.status_canceled,
-    refunded: text.status_refunded,
-    expired: text.status_expired,
-    limit: text.status_limit,
-  };
-
-  return labels[denial] ?? text.status_other;
 }
 
 const STYLES = `
@@ -120,14 +104,21 @@ export function renderMessagePage(title: string, message: string, look: Pick<Pag
  * The page a download redirect carries in its body: browsers that get the
  * redirect never show it; one that doesn't (a proxy dropped the Location)
  * follows the refresh instead, and the link is there for anyone left waiting.
+ * The words in [brackets] of start_text become the link.
  */
-export function renderStartingPage(destination: string): string {
+export function renderStartingPage(destination: string, look: PageLook = ENGLISH): string {
   const url = escapeHtml(destination);
+  const { text } = look;
+  const link = (words: string) => `<a href="${url}" rel="noreferrer">${words}</a>`;
+  const parts = /^([\s\S]*)\[([\s\S]+)\]([\s\S]*)$/.exec(text.start_text);
+  const sentence = parts
+    ? `${escapeHtml(parts[1])}${link(escapeHtml(parts[2]))}${escapeHtml(parts[3])}`
+    : `${escapeHtml(text.start_text)} ${link(url)}`;
   return layout(
-    "Your download is starting",
-    `<h1>Your download is starting</h1><p class="sub">If nothing happens in a few seconds, <a href="${url}" rel="noreferrer">start it here</a>.</p>`,
+    text.start_title,
+    `<h1>${escapeHtml(text.start_title)}</h1><p class="sub">${sentence}</p>`,
     `<meta http-equiv="refresh" content="0;url=${url}">`,
-    ENGLISH,
+    look,
   );
 }
 

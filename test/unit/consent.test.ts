@@ -12,8 +12,10 @@ import { PATHS, request, seedGrantedOrder, seedOrder, seedProduct } from "../hel
 const CHECKOUT = "0123456789abcdef0123456789abcdef";
 const DAY = 86_400_000;
 
-function setup(options: { on?: boolean; country?: string; order?: Record<string, any>; grant?: Record<string, any> } = {}) {
-  const fake = createFakeSwell({ settings: { delivery: { eu_consent: options.on ?? true } } });
+function setup(
+  options: { on?: boolean; country?: string; order?: Record<string, any>; grant?: Record<string, any>; settings?: Record<string, any> } = {},
+) {
+  const fake = createFakeSwell({ settings: { delivery: { eu_consent: options.on ?? true }, ...options.settings }, details: { locale: "de-DE" } });
   const { product, deliverables } = seedProduct(fake, {
     app: { license_enabled: true },
     deliverables: [{ name: "Presets", url: "https://example.com/presets.zip" }],
@@ -125,6 +127,65 @@ describe("agreeing on the emailed page", () => {
     expect(agreed).toContain("KEY-ABC");
     expect(agreed).not.toContain("Before you download");
     expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ consent_place: "email_page" });
+  });
+});
+
+describe("what was agreed to", () => {
+  const SPANISH = {
+    $locale: {
+      es: {
+        text: {
+          consent_title: "Antes de descargar",
+          consent_text: "Puedes cancelar esta compra en 14 días.",
+          consent_agree: "Acepto, mostrar mis descargas",
+          page_agreed: "Gracias. Tus descargas están listas.",
+        },
+      },
+    },
+  };
+
+  it("keeps the words the buyer saw and their language, in the account", async () => {
+    const { fake, order, grant } = setup({ settings: SPANISH });
+
+    expect(await call(fake, order.account_id, { kind: "action", id: "agree", locale: "es-MX", input: { order: "1001" } })).toMatchObject({
+      message: { tone: "success", text: "Gracias. Tus descargas están listas." },
+    });
+    expect(fake.find(PATHS.grants, grant.id)).toMatchObject({
+      consent_place: "account",
+      consent_locale: "es",
+      consent_words: "Antes de descargar\n\nPuedes cancelar esta compra en 14 días.\n\nAcepto, mostrar mis descargas",
+    });
+  });
+
+  it("names English for our own words, and the store's language for the merchant's", async () => {
+    const ours = setup();
+    await call(ours.fake, ours.order.account_id, { kind: "action", id: "agree", input: { order: "1001" } });
+    expect(ours.fake.find(PATHS.grants, ours.grant.id)).toMatchObject({ consent_locale: "en", consent_words: expect.stringContaining("Before you download") });
+
+    const own = setup({ settings: { text: { consent_text: "Widerrufsrecht: 14 Tage." } } });
+    await call(own.fake, null, { kind: "action", id: "order_agree", locale: "fr", input: { checkout: CHECKOUT } });
+    expect(own.fake.find(PATHS.grants, own.grant.id)).toMatchObject({
+      consent_place: "confirmation",
+      consent_locale: "de-DE",
+      consent_words: expect.stringContaining("Widerrufsrecht: 14 Tage."),
+    });
+  });
+
+  it("keeps the first agreement", async () => {
+    const { fake, order, grant } = setup({ settings: SPANISH });
+    await call(fake, order.account_id, { kind: "action", id: "agree", input: { order: "1001" } });
+    await call(fake, order.account_id, { kind: "action", id: "agree", locale: "es", input: { order: "1001" } });
+    expect(fake.find(PATHS.grants, grant.id)).toMatchObject({ consent_locale: "en" });
+  });
+
+  it("keeps them on the emailed page, in the buyer's language", async () => {
+    const { fake, order, grant, token } = setup({ settings: SPANISH, order: { display_locale: "es" } });
+    await post(request(fake, { method: "POST", data: { order: order.id, token, agree: "1" } }));
+    expect(fake.find(PATHS.grants, grant.id)).toMatchObject({
+      consent_place: "email_page",
+      consent_locale: "es",
+      consent_words: expect.stringContaining("Antes de descargar"),
+    });
   });
 });
 

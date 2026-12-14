@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { accessStatus, buyerAction, buyerDetail, buyerQueryFrom, downloadsUsed, listBuyers, listDownloads, searchFilter } from "../../frontend/lib/buyers";
 import type { Grant } from "../../functions/lib/types";
-import { APP_ID, createFakeSwell, objectId, type FakeSwell } from "../helpers/fake-swell";
+import { APP_ID, APP_OBJECT_ID, createFakeSwell, objectId, type FakeSwell } from "../helpers/fake-swell";
 import { PATHS, request, seedGrantedOrder, seedProduct } from "../helpers/fixtures";
 
 // What the Buyers page's routes get from adminRoute(), over the fake store
@@ -367,7 +367,7 @@ describe("buyerAction", () => {
     expect(done.message).toBe("New downloads link emailed to the buyer. The old link no longer works.");
     expect(done.buyer.notified).toBeTruthy();
     expect(fake.notifications).toHaveLength(1);
-    expect(fake.notifications[0]).toMatchObject({ path: `/orders/${first.order.id}`, id: `${APP_ID}.downloads-ready` });
+    expect(fake.notifications[0]).toMatchObject({ path: `/orders/${first.order.id}`, id: `app_${APP_OBJECT_ID}.downloads-ready` });
     expect(fake.notifications[0].data!.downloads_url).toContain(token);
   });
 
@@ -385,7 +385,7 @@ describe("buyerAction", () => {
     const { fake, admin, first, second } = setup();
 
     await expect(buyerAction(admin, first.grant.id, { action: "resend_email" })).resolves.toMatchObject({ message: "Downloads email sent." });
-    expect(fake.notifications.map((note) => note.id)).toEqual([`${APP_ID}.downloads-ready`]);
+    expect(fake.notifications.map((note) => note.id)).toEqual([`app_${APP_OBJECT_ID}.downloads-ready`]);
 
     await expect(buyerAction(admin, second.grant.id, { action: "resend_email" })).rejects.toMatchObject({ status: 400 });
     expect(fake.notifications).toHaveLength(1);

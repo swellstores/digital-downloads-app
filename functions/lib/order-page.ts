@@ -3,6 +3,7 @@ import { loadCatalog } from "./catalog";
 import { deliveryLines, getOrder } from "./grants";
 import { buildOrderProducts } from "./library";
 import { getSettings } from "./settings";
+import { readText } from "./storefront-text";
 import type { Order, Page } from "./types";
 
 // How long the thank-you page shows an order's files and keys. Its address is all it takes to open it, so after
@@ -44,7 +45,7 @@ export function orderPageOpen(order: Order): boolean {
  *   closed            the day is over: the emailed link or the account
  *   none              nothing digital in this order
  */
-export async function orderPage(req: SwellRequest, checkout: unknown) {
+export async function orderPage(req: SwellRequest, checkout: unknown, locale?: string) {
   const { cart, order } = await orderOfCheckout(req, checkout);
 
   if (!cart) {
@@ -61,7 +62,8 @@ export async function orderPage(req: SwellRequest, checkout: unknown) {
     return { state: "closed", order: about, products: [], more: false };
   }
 
-  const library = await buildOrderProducts(req, order, (await getSettings(req)).delivery);
+  const settings = await getSettings(req, locale);
+  const library = await buildOrderProducts(req, order, settings.delivery, readText(settings.raw, locale));
 
   if (library.products.length > 0) {
     return { state: "ready", order: about, ...library };

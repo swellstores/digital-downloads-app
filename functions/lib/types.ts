@@ -124,6 +124,10 @@ export interface Grant {
   /** When the buyer agreed to immediate access, giving up their right to cancel, and where */
   date_consent?: string | null;
   consent_place?: string | null;
+  /** The language of the agreement the buyer saw, when known */
+  consent_locale?: string | null;
+  /** The agreement as the buyer saw it: heading, text and button */
+  consent_words?: string | null;
   date_created?: string;
 }
 

@@ -1,4 +1,4 @@
-import { CONSENT_NEEDED, consentUntil, deliverablesForVariant, downloadDenial, DENIAL_MESSAGES } from "./lib/access";
+import { consentUntil, deliverablesForVariant, downloadDenial } from "./lib/access";
 import { loadCatalog } from "./lib/catalog";
 import { countDownload } from "./lib/delivery";
 import { isUniqueViolation } from "./lib/errors";
@@ -7,9 +7,10 @@ import { getOrder, grantOrder, grantsPath, listGrants, recordConsent } from "./l
 import { buildLibrary } from "./lib/library";
 import { findKey, normalizeInstance, removeActivation } from "./lib/licenses";
 import { orderOfCheckout, orderPage, orderPageOpen } from "./lib/order-page";
-import { getSettings, type DeliverySettings } from "./lib/settings";
+import { getSettings, type AppSettings, type DeliverySettings } from "./lib/settings";
 import { signedInOrders } from "./lib/signed-in";
 import { makeLinkToken } from "./lib/signing";
+import { consentLocale, consentWords, denialText, localeOf, readText, type StorefrontText } from "./lib/storefront-text";
 import { isObjectId, randomToken } from "./lib/tokens";
 import type { Grant, Order, Page } from "./lib/types";
 
@@ -35,9 +36,6 @@ const RESEND_WINDOW_MS = 10 * 60_000;
 const FIND_WINDOW_MS = 15 * 60_000;
 const FIND_MAX_ORDERS = 5;
 
-const FIND_ANSWER =
-  "If we found purchases for that email address, we've sent links to it. Check your inbox and spam folder in a few minutes.";
-
 type ActionResult = {
   message?: { text: string; tone: "info" | "success" | "error" };
   redirect?: string;
@@ -45,10 +43,14 @@ type ActionResult = {
   errors?: Record<string, string>;
 };
 
+/** The app's settings with the Storefront text in the shopper's language (Wave sends it with each call). */
+type Words = { settings: AppSettings; text: StorefrontText; locale: string | undefined };
+
 export async function post(req: SwellRequest) {
   const body = formInput(req.body);
   const input = body.input && typeof body.input === "object" ? body.input : {};
   const accountId = req.session?.account_id ?? null;
+  const locale = localeOf(typeof body.locale === "string" ? body.locale : null);
 
   if (body.kind === "data" && body.id === "downloads") {
     if (!accountId) {
@@ -57,34 +59,38 @@ export async function post(req: SwellRequest) {
 
     return buildLibrary(req, accountId, {
       orderNumber: typeof body.page?.order_number === "string" ? body.page.order_number : null,
+      locale,
     });
   }
 
   if (body.kind === "data" && body.id === "order") {
-    return orderPage(req, body.page?.params?.checkout);
+    return orderPage(req, body.page?.params?.checkout, locale);
   }
 
   if (body.kind !== "action") {
     throw new SwellError("Unknown request", { status: 400 });
   }
 
+  const settings = await getSettings(req, locale);
+  const words: Words = { settings, text: readText(settings.raw, locale), locale };
+
   switch (body.id) {
     case "download":
     case "view":
-      return download(req, accountId, input, body.id === "view");
+      return download(req, words, accountId, input, body.id === "view");
     case "order_download":
     case "order_view":
-      return orderDownload(req, input, body.id === "order_view");
+      return orderDownload(req, words, input, body.id === "order_view");
     case "agree":
-      return agree(req, accountId, input);
+      return agree(req, words, accountId, input);
     case "order_agree":
-      return orderAgree(req, input);
+      return orderAgree(req, words, input);
     case "remove_device":
-      return removeDevice(req, accountId, input);
+      return removeDevice(req, words, accountId, input);
     case "resend_email":
-      return resendEmail(req, accountId, input);
+      return resendEmail(req, words, accountId, input);
     case "find_downloads":
-      return findDownloads(req, input);
+      return findDownloads(req, words, input);
     default:
       throw new SwellError("Unknown action", { status: 400 });
   }
@@ -102,36 +108,33 @@ async function ownOrder(req: SwellRequest, accountId: string, orderId: string): 
 
 async function download(
   req: SwellRequest,
+  { settings, text }: Words,
   accountId: string | null,
   input: Record<string, any>,
   view: boolean,
 ): Promise<ActionResult> {
   if (!accountId) {
-    return error("Sign in to download your purchases.");
+    return error(text.sign_in);
   }
 
   if (!isObjectId(input.grant) || !isObjectId(input.file)) {
-    return error("That download wasn't found.");
+    return error(text.msg_download_not_found);
   }
 
   const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${input.grant}`);
 
   if (!grant || grant.account_id !== accountId) {
-    return error("That download wasn't found.");
+    return error(text.msg_download_not_found);
   }
 
-  // The order, the product's files and the store's settings, read together
-  const [order, catalog, settings] = await Promise.all([
-    ownOrder(req, accountId, grant.order_id),
-    loadCatalog(req, [grant.product_id]),
-    getSettings(req),
-  ]);
+  // The order and the product's files, read together
+  const [order, catalog] = await Promise.all([ownOrder(req, accountId, grant.order_id), loadCatalog(req, [grant.product_id])]);
 
   if (!order) {
-    return error("That download wasn't found.");
+    return error(text.msg_download_not_found);
   }
 
-  return sendFile(req, grant, order, catalog, input.file, { accountId, view, place: "account", delivery: settings.delivery });
+  return sendFile(req, grant, order, catalog, input.file, { accountId, view, place: "account", delivery: settings.delivery, text });
 }
 
 /** Checks one file of a grant, counts the download and answers with a one-time ticket to it. */
@@ -141,10 +144,12 @@ async function sendFile(
   order: Order,
   catalog: Awaited<ReturnType<typeof loadCatalog>>,
   fileId: string,
-  options: { accountId: string | null; view: boolean; place: "account" | "confirmation"; delivery: DeliverySettings },
+  options: { accountId: string | null; view: boolean; place: "account" | "confirmation"; delivery: DeliverySettings; text: StorefrontText },
 ): Promise<ActionResult> {
+  const { text } = options;
+
   if (consentUntil(options.delivery, grant, order)) {
-    return error(CONSENT_NEEDED);
+    return error(text.msg_consent_needed);
   }
 
   const deliverable = deliverablesForVariant(catalog.get(grant.product_id)?.config.deliverables ?? [], grant.variant_id).find(
@@ -152,13 +157,13 @@ async function sendFile(
   );
 
   if (!deliverable) {
-    return error("That download is no longer available.");
+    return error(text.page_missing);
   }
 
   const denial = downloadDenial(grant, order, deliverable.id);
 
   if (denial) {
-    return error(DENIAL_MESSAGES[denial]);
+    return error(denialText(text, denial));
   }
 
   // Counted and ticketed together
@@ -187,42 +192,52 @@ async function sendFile(
 }
 
 /** Download or View on the thank-you page: the checkout id stands for the buyer, for as long as that page is open. */
-async function orderDownload(req: SwellRequest, input: Record<string, any>, view: boolean): Promise<ActionResult> {
+async function orderDownload(req: SwellRequest, { settings, text }: Words, input: Record<string, any>, view: boolean): Promise<ActionResult> {
   const { order } = await orderOfCheckout(req, input.checkout);
 
   if (!order || !orderPageOpen(order)) {
-    return error("This page no longer shows downloads. Use the link in your email, or sign in to your account.");
+    return error(text.order_closed);
   }
 
   if (!isObjectId(input.grant) || !isObjectId(input.file)) {
-    return error("That download wasn't found.");
+    return error(text.msg_download_not_found);
   }
 
   const grant: Grant | null = await req.swell.get(`${grantsPath(req)}/${input.grant}`);
 
   if (!grant || grant.order_id !== order.id) {
-    return error("That download wasn't found.");
+    return error(text.msg_download_not_found);
   }
 
-  const [catalog, settings] = await Promise.all([loadCatalog(req, [grant.product_id]), getSettings(req)]);
+  const catalog = await loadCatalog(req, [grant.product_id]);
 
   return sendFile(req, grant, order, catalog, input.file, {
     accountId: null,
     view,
     place: "confirmation",
     delivery: settings.delivery,
+    text,
   });
 }
 
-const AGREED: ActionResult = { message: { text: "Thanks. Your downloads are ready.", tone: "success" }, reload: true };
+const agreed = (text: StorefrontText): ActionResult => ({ message: { text: text.page_agreed, tone: "success" }, reload: true });
+
+/** The agreement as the block showed it: its words, and their language (the store's default for its own words). */
+async function consentShown(req: SwellRequest, { settings, text, locale }: Words) {
+  const storeLocale = async () => ((await req.swell.get("/:details")) as { locale?: string } | null)?.locale ?? null;
+
+  return { words: consentWords(text), locale: await consentLocale(settings.raw, locale, storeLocale) };
+}
 
 /**
  * "Agree and show my downloads": the buyer of an order from the EU, the EEA or the UK asks for immediate access
  * and accepts that this ends their 14-day right to cancel. Kept on each of the order's purchases, with where.
  */
-async function agree(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
+async function agree(req: SwellRequest, words: Words, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
+  const { text } = words;
+
   if (!accountId) {
-    return error("Sign in to see your downloads.");
+    return error(text.sign_in);
   }
 
   const number = typeof input.order === "string" ? input.order.slice(0, 40) : "";
@@ -233,29 +248,29 @@ async function agree(req: SwellRequest, accountId: string | null, input: Record<
 
   // Only an order placed while signed in to this account, as everywhere else here
   if (!order || !(await signedInOrders(req, [order])).has(order.id)) {
-    return error("That order wasn't found.");
+    return error(text.msg_order_not_found);
   }
 
-  await recordConsent(req, order.id, "account");
+  await recordConsent(req, order.id, "account", await consentShown(req, words));
 
-  return AGREED;
+  return agreed(text);
 }
 
-async function orderAgree(req: SwellRequest, input: Record<string, any>): Promise<ActionResult> {
+async function orderAgree(req: SwellRequest, words: Words, input: Record<string, any>): Promise<ActionResult> {
   const { order } = await orderOfCheckout(req, input.checkout);
 
   if (!order || !orderPageOpen(order)) {
-    return error("This page no longer shows downloads. Use the link in your email, or sign in to your account.");
+    return error(words.text.order_closed);
   }
 
-  await recordConsent(req, order.id, "confirmation");
+  await recordConsent(req, order.id, "confirmation", await consentShown(req, words));
 
-  return AGREED;
+  return agreed(words.text);
 }
 
-async function removeDevice(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
+async function removeDevice(req: SwellRequest, { text }: Words, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
   if (!accountId) {
-    return error("Sign in to manage your devices.");
+    return error(text.sign_in);
   }
 
   const key = typeof input.key === "string" ? await findKey(req, input.key) : null;
@@ -263,12 +278,12 @@ async function removeDevice(req: SwellRequest, accountId: string | null, input: 
   const order = grant && grant.account_id === accountId ? await ownOrder(req, accountId, grant.order_id) : null;
 
   if (!key || !order || typeof input.device !== "string") {
-    return error("That device wasn't found.");
+    return error(text.msg_device_not_found);
   }
 
   await removeActivation(req, key, normalizeInstance(input.device));
 
-  return { message: { text: "Device removed. You can activate your key somewhere else now.", tone: "success" }, reload: true };
+  return { message: { text: text.msg_device_removed, tone: "success" }, reload: true };
 }
 
 /** One record per window, unique, so two requests in the same window can't both send. */
@@ -284,9 +299,9 @@ async function claimWindow(req: SwellRequest, bucket: string): Promise<boolean> 
   }
 }
 
-async function resendEmail(req: SwellRequest, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
+async function resendEmail(req: SwellRequest, { text }: Words, accountId: string | null, input: Record<string, any>): Promise<ActionResult> {
   if (!accountId) {
-    return error("Sign in to get your downloads by email.");
+    return error(text.sign_in);
   }
 
   const number = typeof input.order === "string" ? input.order.slice(0, 40) : "";
@@ -296,7 +311,7 @@ async function resendEmail(req: SwellRequest, accountId: string | null, input: R
   const order = page?.results?.[0];
 
   if (!order) {
-    return error("That order wasn't found.");
+    return error(text.msg_order_not_found);
   }
 
   // Guest orders too: the email goes to the order's own address
@@ -304,7 +319,7 @@ async function resendEmail(req: SwellRequest, accountId: string | null, input: R
     await grantOrder(req, order, { notify: "always" });
   }
 
-  return { message: { text: "We've emailed your downloads for this order. Check your inbox in a few minutes.", tone: "success" } };
+  return { message: { text: text.msg_email_sent, tone: "success" } };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -317,18 +332,18 @@ async function sha256(text: string): Promise<string> {
  * the address has purchases, and the sending happens after answering, so the
  * timing doesn't tell either. Throttled per address (hashed) per window.
  */
-async function findDownloads(req: SwellRequest, input: Record<string, any>): Promise<ActionResult> {
+async function findDownloads(req: SwellRequest, { text }: Words, input: Record<string, any>): Promise<ActionResult> {
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    return { errors: { email: "Enter the email address you bought with." } };
+    return { errors: { email: text.find_invalid } };
   }
 
   req.context.waitUntil(
     sendForEmail(req, email).catch((err: unknown) => console.error("Could not send downloads by email", err)),
   );
 
-  return { message: { text: FIND_ANSWER, tone: "info" } };
+  return { message: { text: text.find_sent, tone: "info" } };
 }
 
 async function sendForEmail(req: SwellRequest, email: string): Promise<void> {

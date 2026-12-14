@@ -99,6 +99,14 @@
       "enum": ["account", "confirmation", "email_page"],
       "description": "Where the buyer agreed"
     },
+    "consent_locale": {
+      "type": "string",
+      "description": "The language of the agreement the buyer saw, such as es-MX, or en for the app's own English words"
+    },
+    "consent_words": {
+      "type": "string",
+      "description": "The agreement as the buyer saw it when they agreed: its heading, its text and the button they pressed"
+    },
     "date_update_notified": {
       "type": "date",
       "description": "When the buyer was last emailed about a product update"

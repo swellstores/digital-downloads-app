@@ -51,7 +51,18 @@ export async function getSettings(req: SwellRequest, locale?: string | null): Pr
  * goes as "es,es". A language the store hasn't translated is simply missing there.
  */
 export function settingsRecord(req: SwellRequest, locale?: string | null): Promise<Record<string, any> | null> {
-  return Promise.resolve(
-    locale ? req.swell.get(`/settings/${req.appId}`, { $locale: `${locale},${locale.split("-")[0]}` }) : req.swell.settings(),
-  );
+  // Read once per request and language: the words and the delivery settings of one answer share it
+  let byLocale = READS.get(req);
+  if (!byLocale) READS.set(req, (byLocale = new Map()));
+  const key = locale ?? "";
+  let read = byLocale.get(key);
+  if (!read) {
+    read = Promise.resolve(
+      locale ? req.swell.get(`/settings/${req.appId}`, { $locale: `${locale},${locale.split("-")[0]}` }) : req.swell.settings(),
+    );
+    byLocale.set(key, read);
+  }
+  return read;
 }
+
+const READS = new WeakMap<object, Map<string, Promise<Record<string, any> | null>>>();

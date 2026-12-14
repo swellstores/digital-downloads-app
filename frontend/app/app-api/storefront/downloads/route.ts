@@ -10,7 +10,7 @@ const HEADERS = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-r
 
 function send(answer: PageAnswer) {
   if (answer.kind === "html") return new Response(answer.html, { status: answer.status, headers: HEADERS });
-  return new Response(renderStartingPage(answer.location), { status: 303, headers: { ...HEADERS, Location: answer.location } });
+  return new Response(renderStartingPage(answer.location, answer.look), { status: 303, headers: { ...HEADERS, Location: answer.location } });
 }
 
 async function reqOf(request: Request) {
@@ -21,6 +21,8 @@ async function reqOf(request: Request) {
   }
 }
 
+// Swell's signed context is missing, so the store's own words can't be read: the only page in English. The link in
+// the email always has it; this is for an address opened some other way.
 const outside = () => new Response(renderMessagePage("This link only works from the store", "Open the link from your email again."), { status: 403, headers: HEADERS });
 
 export async function GET(request: Request) {

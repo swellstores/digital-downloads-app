@@ -1,6 +1,9 @@
-// The words of the app's storefront blocks and its emailed downloads page (settings/text.json, "Storefront text"): the
+// The words shoppers see from the app: its storefront blocks and their messages, the page after checkout, the emailed
+// downloads page and the download links' own pages (settings/text.json, "Storefront text"): the
 // merchant's own, translated per language when they gave one, else ours. The proxy routes send them with the data, so
-// the block's script holds no words of its own. Plural words come in pairs (_one, _other). Imports nothing.
+// the block's script holds no words of its own. Plural words come in pairs (_one, _other). Imports only a type.
+
+import type { Denial } from "./access";
 
 export const TEXT_DEFAULTS = {
   title: "Your downloads",
@@ -67,6 +70,19 @@ export const TEXT_DEFAULTS = {
   page_ask_more: "Need to download again? Reply to the email this link came in and ask the store for more downloads.",
   page_invalid: "This link isn't valid",
   page_invalid_text: "Check that you opened the whole link from your email, or ask the store to send it again.",
+  msg_download_not_found: "That download wasn't found.",
+  msg_order_not_found: "That order wasn't found.",
+  msg_device_not_found: "That device wasn't found.",
+  msg_consent_needed: "Agree to immediate access first.",
+  msg_device_removed: "Device removed. You can activate your key somewhere else now.",
+  msg_email_sent: "We've emailed your downloads for this order. Check your inbox in a few minutes.",
+  find_sent: "If we found purchases for that email address, we've sent links to it. Check your inbox and spam folder in a few minutes.",
+  find_invalid: "Enter the email address you bought with.",
+  start_title: "Your download is starting",
+  start_text: "If nothing happens in a few seconds, [start it here].",
+  link_expired_title: "This download link has expired",
+  link_expired_text: "Go back to your downloads and choose Download again.",
+  link_ended_title: "This download isn't available",
 };
 export type StorefrontText = typeof TEXT_DEFAULTS;
 
@@ -105,4 +121,43 @@ export function translated(raw: Record<string, any> | null | undefined, locale?:
 /** Fills in the words in braces: fill("Version {version}", { version: "2.1" }) → "Version 2.1". */
 export function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole));
+}
+
+/** Why a purchase can't be downloaded, in the same short words the account shows. */
+export function denialText(text: StorefrontText, denial: Denial): string {
+  const labels: Record<Denial, string> = {
+    revoked: text.status_revoked,
+    suspended: text.status_suspended,
+    ended: text.status_ended,
+    canceled: text.status_canceled,
+    refunded: text.status_refunded,
+    expired: text.status_expired,
+    limit: text.status_limit,
+  };
+
+  return labels[denial] ?? text.status_other;
+}
+
+/** The agreement as the buyer saw it: its heading, its text and the button they pressed. */
+export function consentWords(text: StorefrontText): string {
+  return [text.consent_title, text.consent_text, text.consent_agree].join("\n\n");
+}
+
+/**
+ * The language of the agreement the buyer saw, going by its text: the translation's when there is one for their
+ * locale (or its base language), the store's default for the merchant's own words, else English for ours.
+ */
+export async function consentLocale(
+  raw: Record<string, any> | null | undefined,
+  locale: string | null | undefined,
+  storeLocale: () => Promise<string | null | undefined>,
+): Promise<string | null> {
+  const has = (text: any) => typeof text?.consent_text === "string" && text.consent_text.trim() !== "";
+  if (locale) {
+    const base = locale.split("-")[0];
+    if (has(raw?.$locale?.[locale]?.text)) return locale;
+    if (has(raw?.$locale?.[base]?.text)) return base;
+  }
+  if (has(raw?.text)) return (await storeLocale()) ?? null;
+  return "en";
 }

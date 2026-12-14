@@ -17,6 +17,16 @@ export async function functionsBaseUrl(
   return `${storeUrl}/functions/${appRef}`;
 }
 
+/**
+ * The $notify id of one of this app's emails. Swell finds the email by the installed app's ObjectId on every store;
+ * by the slug only where the app was installed under its public id, which a developer's own copy isn't.
+ */
+export async function notifyId(req: SwellRequest, name: string, appObjectId?: string | null): Promise<string> {
+  const appRef = isObjectId(appObjectId) ? appObjectId : await installedAppId(req);
+
+  return isObjectId(appRef) ? `app_${appRef}.${name}` : `${req.appId}.${name}`;
+}
+
 async function installedAppId(req: SwellRequest): Promise<string> {
   const settings: { id?: string } | null = await req.swell.get(`/settings/${req.appId}`, {
     fields: "id",

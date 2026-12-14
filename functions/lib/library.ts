@@ -1,7 +1,7 @@
-import { DENIAL_MESSAGES } from "./access";
 import { describeGrants, listGrants, type ItemView } from "./grants";
 import { getSettings, type DeliverySettings } from "./settings";
 import { signedInOrders } from "./signed-in";
+import { denialText, readText, type StorefrontText } from "./storefront-text";
 import type { Grant, Order, Page } from "./types";
 
 /**
@@ -113,11 +113,11 @@ function rank(item: ItemView): number {
 export async function buildLibrary(
   req: SwellRequest,
   accountId: string,
-  options: { orderNumber?: string | null } = {},
+  options: { orderNumber?: string | null; locale?: string } = {},
 ): Promise<Library> {
   const [grants, settings] = await Promise.all([
     listGrants(req, { account_id: accountId }, MAX_GRANTS, "date_created desc"),
-    getSettings(req),
+    getSettings(req, options.locale),
   ]);
 
   if (grants.length === 0) {
@@ -154,7 +154,7 @@ export async function buildLibrary(
 
   const items = await describeGrants(req, shown, orders, undefined, settings.delivery);
 
-  return { ...groupProducts(items, orders), guest_orders: guestOrders.slice(0, 20) };
+  return { ...groupProducts(items, orders, readText(settings.raw, options.locale)), guest_orders: guestOrders.slice(0, 20) };
 }
 
 /**
@@ -167,15 +167,16 @@ export async function buildOrderProducts(
   req: SwellRequest,
   order: Order,
   delivery: DeliverySettings,
+  text: StorefrontText,
 ): Promise<Pick<Library, "products" | "more">> {
   const orders = new Map([[order.id, order]]);
   const grants = await listGrants(req, { order_id: order.id });
 
-  return groupProducts(await describeGrants(req, grants, orders, undefined, delivery), orders);
+  return groupProducts(await describeGrants(req, grants, orders, undefined, delivery), orders, text);
 }
 
 /** Each product once, however many times it was bought, as much as fits. */
-function groupProducts(items: ItemView[], orders: Map<string, Order>): Pick<Library, "products" | "more"> {
+function groupProducts(items: ItemView[], orders: Map<string, Order>, text: StorefrontText): Pick<Library, "products" | "more"> {
   const byProduct = new Map<string, ItemView[]>();
 
   for (const item of items) {
@@ -189,7 +190,7 @@ function groupProducts(items: ItemView[], orders: Map<string, Order>): Pick<Libr
 
   for (const group of byProduct.values()) {
     const best = [...group].sort((a, b) => rank(a) - rank(b))[0];
-    const product = describeProduct(best, group, orders);
+    const product = describeProduct(best, group, orders, text);
     const size = JSON.stringify(product).length;
 
     if (bytes + size > BYTE_BUDGET) {
@@ -204,7 +205,7 @@ function groupProducts(items: ItemView[], orders: Map<string, Order>): Pick<Libr
   return { products, more };
 }
 
-function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, Order>): LibraryProduct {
+function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, Order>, text: StorefrontText): LibraryProduct {
   const grant = best.grant;
   const deliverables = best.deliverables;
 
@@ -214,7 +215,7 @@ function describeProduct(best: ItemView, group: ItemView[], orders: Map<string, 
     name: best.product_name,
     variant: best.variant_name,
     status: best.denial ?? (best.consent_until ? "consent" : "active"),
-    status_text: best.denial ? DENIAL_MESSAGES[best.denial] : null,
+    status_text: best.denial ? denialText(text, best.denial) : null,
     date_expires: grant.date_expires ?? null,
     consent_until: best.denial ? null : best.consent_until,
     consent_order: best.denial || !best.consent_until ? null : orders.get(grant.order_id)?.number ?? null,

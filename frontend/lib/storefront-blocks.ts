@@ -19,19 +19,11 @@ export type OrderAnswer =
   | { status: "not_found" | "error"; text?: StorefrontText };
 
 // The app's settings, read once for the request and started first: the words come from them, and the library and the
-// order page read their delivery settings from the same answer, so they cost no round of their own (each round
-// through the gateway is about 0.7 s). The read asks for the shopper's language, so its translations come in the same
-// answer. Words fall back to ours when the read fails.
+// order page read their delivery settings from the same answer (settingsRecord keeps one read per request and
+// language), so they cost no round of their own (each round through the gateway is about 0.7 s). The read asks for
+// the shopper's language, so its translations come in the same answer. Words fall back to ours when the read fails.
 function shareSettings(req: SwellRequest, locale?: string): Promise<Raw> {
-  const backend = req.swell;
   const raw = settingsRecord(req, locale).then((value) => (value ?? {}) as Raw);
-  req.swell = new Proxy(backend, {
-    get(target, key) {
-      if (key === "settings") return () => raw;
-      const value = Reflect.get(target, key, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
   return raw.catch((error: unknown) => {
     console.error("Settings read failed; using the default words", error);
     return {};
@@ -54,7 +46,7 @@ export async function libraryAnswer(
   const orderNumber = typeof options.order === "string" && options.order ? options.order.slice(0, 40) : null;
   const [settings, value] = await Promise.all([
     raw,
-    buildLibrary(req, accountId, { orderNumber }).catch((error: unknown) => {
+    buildLibrary(req, accountId, { orderNumber, locale }).catch((error: unknown) => {
       console.error("Could not read the customer's downloads", error);
       return null;
     }),
@@ -70,7 +62,7 @@ export async function orderAnswer(req: SwellRequest, checkout: unknown, options:
   const raw = shareSettings(req, locale);
   const [settings, value] = await Promise.all([
     raw,
-    orderPage(req, checkout).catch((error: unknown) => {
+    orderPage(req, checkout, locale).catch((error: unknown) => {
       console.error("Could not read the order's downloads", error);
       return null;
     }),

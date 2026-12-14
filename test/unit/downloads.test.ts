@@ -250,3 +250,21 @@ describe("downloads page language and look", () => {
   });
 });
 
+
+describe("the page a download starts from", () => {
+  it("is in the Storefront text, with the words in brackets as the link", async () => {
+    const { renderStartingPage } = await import("../../functions/lib/html");
+    const { TEXT_DEFAULTS } = await import("../../functions/lib/storefront-text");
+
+    const english = renderStartingPage("https://files.example.com/a?b=1&c=2");
+    expect(english).toContain("Your download is starting");
+    expect(english).toContain('If nothing happens in a few seconds, <a href="https://files.example.com/a?b=1&amp;c=2" rel="noreferrer">start it here</a>.');
+
+    const spanish = renderStartingPage("https://files.example.com/a", {
+      text: { ...TEXT_DEFAULTS, start_title: "Tu descarga está empezando", start_text: "Si no pasa nada, [descárgala aquí]." },
+      lang: "es",
+    });
+    expect(spanish).toContain('lang="es"');
+    expect(spanish).toContain('Si no pasa nada, <a href="https://files.example.com/a" rel="noreferrer">descárgala aquí</a>.');
+  });
+});

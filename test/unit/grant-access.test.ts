@@ -105,7 +105,7 @@ describe("grant-access", () => {
     expect(fake.notifications).toHaveLength(1);
     expect(fake.notifications[0]).toMatchObject({
       path: `/orders/${order.id}`,
-      id: `${APP_ID}.downloads-ready`,
+      id: `app_${APP_OBJECT_ID}.downloads-ready`,
       data: {
         downloads_url: access.downloads_url,
         downloads: [
@@ -245,8 +245,8 @@ describe("grant-access", () => {
 
     expect(fake.find("/orders", order.id)!.$app[APP_ID].keys_missing).toBe(1);
     expect(fake.notifications.map((note) => note.id)).toEqual([
-      `${APP_ID}.license-keys-low`,
-      `${APP_ID}.downloads-ready`,
+      `app_${APP_OBJECT_ID}.license-keys-low`,
+      `app_${APP_OBJECT_ID}.downloads-ready`,
     ]);
     expect(fake.notifications[0]).toMatchObject({
       path: `/products/${product.id}`,
@@ -279,7 +279,7 @@ describe("grant-access", () => {
       await paid(fake, seedOrder(fake, [{ product_id: product.id }]));
     }
 
-    const warnings = fake.notifications.filter((note) => note.id === `${APP_ID}.license-keys-low`);
+    const warnings = fake.notifications.filter((note) => note.id === `app_${APP_OBJECT_ID}.license-keys-low`);
     expect(warnings.map((note) => note.data!.available)).toEqual([1]);
   });
 
@@ -311,7 +311,7 @@ describe("settings defaults", () => {
 
     await grantAccess(request(fake, { data: { ...seedOrder(fake, [{ product_id: product.id }]), $event: { type: "order.paid" } } }));
 
-    expect(fake.notifications.filter((note) => note.id === `${APP_ID}.license-keys-low`)).toMatchObject([
+    expect(fake.notifications.filter((note) => note.id === `app_${APP_OBJECT_ID}.license-keys-low`)).toMatchObject([
       { data: { available: 10 } },
     ]);
   });

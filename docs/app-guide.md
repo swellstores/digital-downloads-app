@@ -59,7 +59,9 @@ Only orders placed while signed in show their files and keys in an account. Swel
 
 The emailed downloads page opens on the storefront the order came from: its verified domain, or its swell.store address. For a headless storefront, an order from the dashboard or the API, or a storefront behind a password, it opens on your swell.store address instead.
 
-To change the words in the blocks and on the emailed downloads page, open the app's settings, **Storefront text**. Leave a field empty for the default. Each can be translated for your store's languages. The emailed downloads page uses the translation for the language the buyer shopped in, or else the one their browser asks for, and writes dates their way.
+To change the words shoppers see, open the app's settings, **Storefront text**: the blocks and their messages, the page after checkout, the emailed downloads page and the page shown while a download starts. Leave a field empty for the default. Each can be translated for your store's languages. The blocks use the language the shopper is browsing in. The emailed downloads page uses the language the buyer shopped in, or else the one their browser asks for, and writes dates their way.
+
+The app's emails are under **Settings → Notifications**, like your store's own: edit and translate their words there. Each email goes out in the buyer's language when you've translated it.
 
 The emailed downloads page shows the logo and button color from your email branding, under **Settings → Notifications**, so it matches the email it's linked from. Without a logo it shows your store's name.
 
@@ -107,7 +109,7 @@ Open the **Import** page:
 
 Buyers in the EU, the EEA and the UK may cancel an online purchase within 14 days, unless they ask for the download right away and accept that they lose that right. To ask them, turn on **Ask EU and UK buyers to agree before their first download** under **Delivery**. The app goes by the order's billing country, or its shipping country.
 
-Until the buyer agrees, their downloads page and account list the files without download buttons, and license keys are held back from the email. "I agree, show my downloads" unlocks everything at once and records when and where they agreed; the order shows the date. A buyer who doesn't agree gets their downloads after 14 days. Ask your own lawyer to check the wording for your store. You can change it, on the downloads page and in the blocks, under **Storefront text**.
+Until the buyer agrees, their downloads page and account list the files without download buttons, and license keys are held back from the email. "I agree, show my downloads" unlocks everything at once and records when and where they agreed, the words they saw and their language. The order shows the date; open the purchase under **Products → Digital downloads** to see the rest. A buyer who doesn't agree gets their downloads after 14 days. Ask your own lawyer to check the wording for your store. You can change it, on the downloads page and in the blocks, under **Storefront text**.
 
 ## Settings
 
@@ -122,7 +124,7 @@ Until the buyer agrees, their downloads page and account list the files without 
 | Bucket | The bucket's name |
 | Folder | The folder uploads go into. Defaults to `digital-downloads/` |
 | Access key ID, Secret access key | The key the app uploads and signs downloads with |
-| Storefront text | The words in the storefront blocks, in each of your store's languages |
+| Storefront text | The words shoppers see from the app, in each of your store's languages |
 
 ## Limitations
 
