@@ -193,10 +193,18 @@ describe("Storefront text", () => {
 describe("the storefront blocks", () => {
   it("declares two script blocks a storefront can read", () => {
     const embeds = (manifest as any).storefront.embeds;
-    expect(embeds).toMatchObject({ version: 1, script: "frontend://embed.js?v=1", integrity: "auto" });
+    expect(embeds).toMatchObject({ version: 1, script: "frontend://embed.js?v=2", integrity: "auto" });
     // As a host reads it once push has resolved the script and its hash
-    const read = readAppBlocks({ ...embeds, app: "digital_downloads", name: "Digital Downloads", script: "https://store--app.swell.store/embed.js?v=1", integrity: undefined });
+    const read = readAppBlocks({ ...embeds, app: "digital_downloads", name: "Digital Downloads", script: "https://store--app.swell.store/embed.js?v=2", integrity: undefined });
     expect(read).toMatchObject({ ok: true, app: { blocks: [{ id: "downloads", pages: ["account"], placements: ["section", "inline"], position: { page: "account", section: "account_view" } }, { id: "find_downloads", pages: ["content", "account"] }] } });
+  });
+
+  it("names the downloads block as the whole body of its thank-you page", () => {
+    const { pages, embeds } = (manifest as any).storefront;
+    const order = pages.find((p: any) => p.id === "order");
+    expect(order).toMatchObject({ path: "/downloads/order/:checkout", block: "downloads", primary: "order", data: ["order"], index: false });
+    // A block page's block must be able to be a section of its own
+    expect(embeds.blocks.find((b: any) => b.id === order.block).placements).toContain("section");
   });
 
   it("builds its markup as text, never as HTML, and posts only to the storefront's action route", () => {

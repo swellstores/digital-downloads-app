@@ -79,7 +79,7 @@
 					]
 				}
 			],
-			"script": "frontend://embed.js?v=1",
+			"script": "frontend://embed.js?v=2",
 			"integrity": "auto"
 		},
 		"data": [
@@ -471,8 +471,9 @@
 		"pages": [
 			{
 				"id": "order",
-				"label": "Order downloads",
+				"label": "Your downloads",
 				"path": "/downloads/order/:checkout",
+				"block": "downloads",
 				"params": {
 					"checkout": "slug"
 				},

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatDateTime, NotConnected, plural } from "@/components/admin/bits";
 import { dashUrl } from "@/lib/admin";
-import { overview } from "@/lib/overview";
+import { overview, RECEIPT_PATH } from "@/lib/overview";
 import { pageAdmin } from "@/lib/page";
 import { PLACES } from "@/lib/labels";
 
@@ -45,6 +45,27 @@ export default async function OverviewPage() {
       action: (
         <a className="btn sm" href={settingsUrl} target="_blank" rel="noreferrer">
           {setup.storage ? "Storage settings" : "Connect storage"}
+        </a>
+      ),
+    },
+    {
+      done: setup.receipt,
+      optional: true,
+      title: "Show downloads right after checkout",
+      text: (
+        <>
+          On Wave storefronts, buyers can see their files as soon as they pay. In Checkout › Advanced, turn on the
+          receipt page and enter your storefront&apos;s address followed by:
+          <code>
+            {RECEIPT_PATH.replace("{checkout_id}", "")}
+            <wbr />
+            {"{checkout_id}"}
+          </code>
+        </>
+      ),
+      action: (
+        <a className="btn sm" href={dashUrl(admin.context, "settings/checkout")} target="_blank" rel="noreferrer">
+          Checkout
         </a>
       ),
     },
@@ -164,7 +185,7 @@ export default async function OverviewPage() {
           )}
         </div>
         <div className="grid">
-          {(left > 0 || !setup.storage) && checklist}
+          {(left > 0 || !setup.storage || !setup.receipt) && checklist}
           <div className="card">
             <div className="card-head">
               <h2>Most downloaded</h2>

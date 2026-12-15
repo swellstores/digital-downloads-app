@@ -8,7 +8,7 @@ import { appPath } from "./swell";
 const DAY = 86_400_000;
 
 export interface Overview {
-  setup: { storage: boolean; files: boolean; orders: boolean };
+  setup: { storage: boolean; files: boolean; orders: boolean; receipt: boolean };
   stats: { downloads: number; buyers: number; products: number; files: number };
   // Orders still owed license keys because a product's imported keys ran out
   owedKeys: number;
@@ -18,7 +18,7 @@ export interface Overview {
 
 export async function overview({ backend, context, req }: Pick<Admin, "backend" | "context" | "req">): Promise<Overview> {
   const since = new Date(Date.now() - 30 * DAY).toISOString();
-  const [storage, files, buyers, events, owed] = await Promise.all([
+  const [storage, files, buyers, events, owed, checkout] = await Promise.all([
     storageReady(req).catch(() => false),
     backend.get<{ count: number; results: { parent_id: string }[] }>(deliverablesPath(context), { limit: 1000, fields: "parent_id" }),
     backend.get<{ count: number }>(appPath(context, "grants"), { where: { status: "active" }, limit: 1, fields: "id" }),
@@ -31,6 +31,9 @@ export async function overview({ backend, context, req }: Pick<Admin, "backend" 
     backend
       .get<{ count: number }>("/orders", { where: { [`$app.${context.appId}.keys_missing`]: { $gt: 0 } }, limit: 1, fields: "id" })
       .catch(() => ({ count: 0 })),
+    backend
+      .get<{ custom_receipt_enabled?: boolean; custom_receipt_url?: string }>("/settings/checkout")
+      .catch(() => null),
   ]);
 
   const counted = (events?.results ?? []).filter((e) => !e.retry);
@@ -49,7 +52,12 @@ export async function overview({ backend, context, req }: Pick<Admin, "backend" 
   const numbers = new Map((orders?.results ?? []).map((o) => [o.id, o.number ?? null]));
 
   return {
-    setup: { storage, files: (files?.count ?? 0) > 0, orders: (buyers?.count ?? 0) > 0 || (events?.count ?? 0) > 0 },
+    setup: {
+      storage,
+      files: (files?.count ?? 0) > 0,
+      orders: (buyers?.count ?? 0) > 0 || (events?.count ?? 0) > 0,
+      receipt: receiptSet(checkout),
+    },
     stats: {
       // Retries within 30 minutes aren't downloads; past 1,000 events the log's own count stands in
       downloads: (events?.count ?? 0) > 1000 ? (events?.count ?? 0) : counted.length,
@@ -69,4 +77,12 @@ export async function overview({ backend, context, req }: Pick<Admin, "backend" 
       retry: Boolean(e.retry),
     })),
   };
+}
+
+// The thank-you page's address after the storefront's, with the checkout id Swell's checkout fills in
+export const RECEIPT_PATH = "/downloads/order/{checkout_id}";
+
+/** Checkout sends buyers to the app's thank-you page (Checkout settings › Receipt page). */
+export function receiptSet(checkout: { custom_receipt_enabled?: boolean; custom_receipt_url?: string } | null): boolean {
+  return Boolean(checkout?.custom_receipt_enabled && checkout.custom_receipt_url?.includes(RECEIPT_PATH));
 }

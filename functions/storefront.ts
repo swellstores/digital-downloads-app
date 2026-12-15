@@ -57,14 +57,19 @@ export async function post(req: SwellRequest) {
       return null;
     }
 
+    // On an order's account page Wave names the order by its id (once it read it for this shopper)
+    const page = body.page && typeof body.page === "object" ? body.page : {};
+    const onOrder = page.type === "account" && page.view === "order";
+
     return buildLibrary(req, accountId, {
-      orderNumber: typeof body.page?.order_number === "string" ? body.page.order_number : null,
+      orderId: onOrder ? (isObjectId(page.order_id) ? page.order_id : "none") : null,
+      orderNumber: typeof page.order_number === "string" ? page.order_number : null,
       locale,
     });
   }
 
   if (body.kind === "data" && body.id === "order") {
-    return orderPage(req, body.page?.params?.checkout, locale);
+    return orderData(req, body.page?.params?.checkout, locale);
   }
 
   if (body.kind !== "action") {
@@ -94,6 +99,21 @@ export async function post(req: SwellRequest) {
     default:
       throw new SwellError("Unknown action", { status: 400 });
   }
+}
+
+/**
+ * The thank-you page's primary source. Wave puts the answer into the page for the downloads block, so it carries the
+ * words too (the block needs no second call for them), and the page's title in the shopper's language.
+ */
+async function orderData(req: SwellRequest, checkout: unknown, locale: string | undefined) {
+  const answer = await orderPage(req, checkout, locale);
+
+  if ("status" in answer) {
+    return answer;
+  }
+
+  const text = readText((await getSettings(req, locale)).raw, locale);
+  return { ...answer, text, seo: { title: text.title } };
 }
 
 function error(text: string): ActionResult {

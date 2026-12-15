@@ -3,8 +3,8 @@ import { post as storefront } from "../../functions/storefront";
 import { APP_ID, createFakeSwell, objectId } from "../helpers/fake-swell";
 import { PATHS, request, seedGrantedOrder, seedOrder, seedProduct } from "../helpers/fixtures";
 
-function setup(orderValues: Record<string, any> = {}) {
-  const fake = createFakeSwell({ settings: {} });
+function setup(orderValues: Record<string, any> = {}, settings: Record<string, any> = {}) {
+  const fake = createFakeSwell({ settings });
   const { product, deliverables } = seedProduct(fake, {
     app: { license_enabled: true, instructions: "Unzip into your Presets folder." },
     deliverables: [
@@ -68,6 +68,19 @@ describe("storefront data", () => {
   it("returns nothing for a signed-out shopper", async () => {
     expect(await call(setup().fake, null, { kind: "data", id: "downloads" })).toBeNull();
   });
+
+  it("on an order's account page, lists only the order Wave names", async () => {
+    const { fake, order } = setup();
+    const onOrder = (page: Record<string, any>) => call(fake, order.account_id, { kind: "data", id: "downloads", page: { type: "account", view: "order", ...page } });
+
+    expect(((await onOrder({ order_id: order.id })) as any).products).toMatchObject([{ name: "Photo Course" }]);
+    // Another order of the account's, or one Wave couldn't read for this shopper: nothing
+    expect(((await onOrder({ order_id: objectId() })) as any).products).toEqual([]);
+    expect(((await onOrder({})) as any).products).toEqual([]);
+    // The overview lists everything
+    const overview = (await call(fake, order.account_id, { kind: "data", id: "downloads", page: { type: "account", view: "overview" } })) as any;
+    expect(overview.products).toHaveLength(1);
+  });
 });
 
 describe("storefront actions", () => {
@@ -122,8 +135,8 @@ describe("the thank-you page", () => {
   const CHECKOUT = "0123456789abcdef0123456789abcdef";
   const page = (checkout: string) => ({ kind: "data", id: "order", page: { type: "app", id: "order", params: { checkout } } });
 
-  function placed(orderValues: Record<string, any> = {}) {
-    const made = setup({ guest: true, date_created: new Date().toISOString(), ...orderValues });
+  function placed(orderValues: Record<string, any> = {}, settings: Record<string, any> = {}) {
+    const made = setup({ guest: true, date_created: new Date().toISOString(), ...orderValues }, settings);
     made.fake.seed("/carts", { checkout_id: CHECKOUT, order_id: made.order.id });
     return made;
   }
@@ -140,6 +153,17 @@ describe("the thank-you page", () => {
     });
     expect(JSON.stringify(answer)).not.toContain(token);
     expect(JSON.stringify(answer)).not.toContain("example.com/guide");
+  });
+
+  it("carries the block's words and the page's title in the shopper's language", async () => {
+    const { fake } = placed({}, { text: { title: "Your files" }, $locale: { es: { text: { title: "Tus descargas" } } } });
+
+    expect(await call(fake, null, { ...page(CHECKOUT), locale: "es" })).toMatchObject({
+      state: "ready",
+      text: { title: "Tus descargas", order_ready: "Thanks! Your downloads are ready" },
+      seo: { title: "Tus descargas" },
+    });
+    expect(await call(fake, null, page(CHECKOUT))).toMatchObject({ text: { title: "Your files" }, seo: { title: "Your files" } });
   });
 
   it("is not found for an unknown or malformed checkout id", async () => {

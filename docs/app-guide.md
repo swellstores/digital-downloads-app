@@ -27,7 +27,8 @@ Digital Downloads lets you sell files, links and license keys in your Swell stor
 4. Optional: to upload files, connect a bucket under **File storage**. See [Uploading files](#uploading-files).
 5. Optional: to give buyers a license key, turn on **Give buyers a license key** on the same tab.
 6. Optional: in the Wave editor, add the **Your downloads** block to your Account page. See [Downloads on your storefront](#downloads-on-your-storefront).
-7. Place a test order, pay for it, and open the downloads email.
+7. Optional: send buyers from checkout to a page with their downloads. See [Right after checkout](#right-after-checkout).
+8. Place a test order, pay for it, and open the downloads email.
 
 ## Using Digital Downloads
 
@@ -56,6 +57,16 @@ The app adds two blocks to Wave themes. In the editor, choose **Add section → 
 - **Find your downloads.** For content pages, such as a help page, and the Account page. A buyer who checked out as a guest enters their email address and gets their downloads links by email. It gives the same answer whether or not the address has bought anything.
 
 Only orders placed while signed in show their files and keys in an account. Swell lets anyone add a password to a guest's email address, so guest orders are listed by number, with **Email me these downloads**, which goes to the order's own address.
+
+### Right after checkout
+
+On a Wave storefront, buyers can see their files as soon as they pay, on a page of your storefront: `/downloads/order/<checkout>`. To send them there from checkout:
+
+1. Open **Storefronts → Checkout**, then **Advanced**.
+2. Turn on the receipt page, and enter your storefront's address followed by `/downloads/order/{checkout_id}`, like `https://example.com/downloads/order/{checkout_id}`.
+3. Save, and place a test order.
+
+The page shows the order's files, links and license keys, with Download buttons, for 24 hours after the order was placed; after that it points the buyer to their email or account. While a payment is still being confirmed it says so, with **Check again**. Buyers in the EU and UK agree there first when you ask them to ([EU and UK buyers](#eu-and-uk-buyers)). The page has your theme's header and footer. In the Wave editor it's under **App pages → Your downloads**, where you can change the block's settings or add sections around it. The receipt page is one address for the whole store, so with more than one storefront, choose the one most orders come from.
 
 The emailed downloads page opens on the storefront the order came from: its verified domain, or its swell.store address. For a headless storefront, an order from the dashboard or the API, or a storefront behind a password, it opens on your swell.store address instead.
 

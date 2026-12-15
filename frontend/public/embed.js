@@ -198,9 +198,17 @@
     }
   }
 
-  // The order an account order page shows. The host doesn't say yet, so it is read from the page's address,
-  // /account/orders/<number>; when it does (context.page), only this changes.
+  // Which account page this is: the host says (context.page.view, Wave since December 2026), else the address does
+  function accountViewOf(context) {
+    var page = context.page;
+    return page && page.type === 'account' && typeof page.view === 'string' ? page.view : null;
+  }
+
+  // The order an account order page shows: its number as the host gives it, else read from the page's address,
+  // /account/orders/<number>
   function accountOrderOf(context, at) {
+    var page = context.page;
+    if (accountViewOf(context) === 'order') return page && typeof page.number === 'string' && page.number ? page.number : null;
     var m = at.path.match(/^\/account\/orders\/([^/]+)$/);
     return m ? decode(m[1]) : null;
   }
@@ -216,7 +224,9 @@
   function viewOf(context, at) {
     var checkout = checkoutOf(context, at);
     if (checkout) return { kind: 'thanks', checkout: checkout };
-    if (at.path === '/account') return { kind: 'overview' };
+    var accountView = accountViewOf(context);
+    if (accountView ? accountView === 'overview' : at.path === '/account') return { kind: 'overview' };
+    if (accountView && accountView !== 'order') return null;
     var number = accountOrderOf(context, at);
     return number ? { kind: 'order', number: number } : null;
   }
@@ -236,12 +246,13 @@
     });
   }
 
-  // The block's data: what the host read for it on the server (context.data, {status, value}, with the words as
-  // context.data.text or context.text), else the app's own route. Words the host didn't send come from /text.
+  // The block's data: what the host read for it on the server (context.data, {status, value}: the thank-you page's
+  // primary source, whose answer carries the words as value.text), else the app's own route. Words the host didn't
+  // send come from /text.
   function load(context, path, params, signal) {
     var data = context.data;
     if (data && typeof data === 'object' && typeof data.status === 'string') {
-      var text = data.text || context.text;
+      var text = (data.value && typeof data.value === 'object' && data.value.text) || data.text || context.text;
       if (text && typeof text === 'object') return Promise.resolve({ status: data.status, value: data.value, text: text });
       return request(context, '/text', { locale: params.locale }, signal).then(function (words) {
         return { status: data.status, value: data.value, text: words.text };

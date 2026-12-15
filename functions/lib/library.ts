@@ -113,7 +113,7 @@ function rank(item: ItemView): number {
 export async function buildLibrary(
   req: SwellRequest,
   accountId: string,
-  options: { orderNumber?: string | null; locale?: string } = {},
+  options: { orderId?: string | null; orderNumber?: string | null; locale?: string } = {},
 ): Promise<Library> {
   const [grants, settings] = await Promise.all([
     listGrants(req, { account_id: accountId }, MAX_GRANTS, "date_created desc"),
@@ -142,14 +142,18 @@ export async function buildLibrary(
   const signedIn = await signedInOrders(req, [...orders.values()]);
   const isGuest = (order: { id: string }) => !signedIn.has(order.id);
 
+  // One order's page: that order only, named by its id (Wave) or its number
+  const inScope = (order: Order) =>
+    (!options.orderId || order.id === options.orderId) && (!options.orderNumber || order.number === options.orderNumber);
+
   const guestOrders = [...orders.values()]
     .filter(isGuest)
-    .filter((order) => !options.orderNumber || order.number === options.orderNumber)
+    .filter(inScope)
     .map((order) => ({ number: order.number ?? null, date: order.date_created ?? null }));
 
   const shown = grants.filter((grant: Grant) => {
     const order = orders.get(grant.order_id);
-    return order && !isGuest(order) && (!options.orderNumber || order.number === options.orderNumber);
+    return order && !isGuest(order) && inScope(order);
   });
 
   const items = await describeGrants(req, shown, orders, undefined, settings.delivery);
