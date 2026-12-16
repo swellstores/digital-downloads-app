@@ -1,4 +1,4 @@
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { readFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -116,7 +116,7 @@ export default defineConfig({
   plugins: [
     cloudflareTest({
       miniflare: {
-        // Required by @cloudflare/vitest-pool-workers; the scaffold omits it.
+        // Required by @cloudflare/vitest-plugin; the scaffold omits it.
         compatibilityDate: "2024-09-23",
         bindings: {
           SWELL_STORE_ID: sdkAuth.storeId,
