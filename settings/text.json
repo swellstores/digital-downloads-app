@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.swell.store/schema-bundle/setting.bundled.json",
   "label": "Storefront text",
-  "description": "The words shoppers see from the app: in the Your downloads and Find your downloads blocks and their messages, on the page after checkout, on the downloads page the email links to and while a download starts. Leave a field empty to use the default shown. Words in braces, like {date}, are filled in. Each can be translated for your store's languages.",
+  "description": "Leave a field empty to use the default shown. Words in braces, like {date}, are filled in.",
   "position": 4,
   "fields": [
     {"id": "title", "label": "Your downloads heading", "type": "text", "localized": true, "placeholder": "Your downloads"},

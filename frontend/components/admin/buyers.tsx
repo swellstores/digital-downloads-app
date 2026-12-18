@@ -195,7 +195,7 @@ export default function Buyers({
           <div className="empty">
             <h3>No buyers yet</h3>
             <p className="muted" style={{ maxWidth: 480 }}>
-              Buyers appear here after an order with a digital product is paid. Add a file or a link to a product, then place a test order to see it.
+              Buyers appear here after an order with a digital product is paid.
             </p>
             <div className="row" style={{ marginTop: 8 }}>
               <Link className="btn" href="/files">
@@ -206,7 +206,6 @@ export default function Buyers({
         ) : (
           <div className="empty">
             <h3>No downloads yet</h3>
-            <p className="muted">Every download shows here, newest first.</p>
           </div>
         )}
         {list.pages > 1 && (

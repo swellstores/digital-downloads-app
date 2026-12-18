@@ -180,7 +180,6 @@ export default async function OverviewPage() {
           ) : (
             <div className="empty">
               <h3>No downloads yet</h3>
-              <p className="muted">Downloads show up here as buyers open their files.</p>
             </div>
           )}
         </div>

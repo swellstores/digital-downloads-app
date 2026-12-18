@@ -1,6 +1,6 @@
 {
   "label": "License keys",
-  "description": "Products with license keys turned on give each buyer a key. Your software can check keys with the license API at /functions/digital_downloads/license-api.",
+  "description": "Your software can check keys with the license API at /functions/digital_downloads/license-api.",
   "fields": [
     {
       "id": "low_stock_threshold",
