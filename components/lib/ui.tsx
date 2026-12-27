@@ -9,6 +9,9 @@ import { callWith, type Call } from "../../frontend/lib/upload";
 export const MUTED = "var(--swell-color-muted)";
 export const LINE = "1px solid var(--swell-color-border)";
 
+export const ROW = { display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" };
+export const LIST = { listStyle: "none", margin: 0, padding: 0 };
+
 export const ROOT = { display: "grid", gap: "12px", fontFamily: "var(--swell-font-family, system-ui, sans-serif)", fontSize: "13px" };
 
 // swell-button with a click handler. Swell UI's Preact types (0.1.3) declare no onclick for its elements, though the
@@ -49,6 +52,7 @@ export function useLoad<T>(call: Call, path: string | null) {
 // the calendar did to it
 const ACCESS: Record<string, [string, "success" | "warning" | "danger" | undefined]> = {
   active: ["Active", "success"],
+  limit: ["Downloads used up", "warning"],
   suspended: ["Paused", "warning"],
   ended: ["Subscription ended", undefined],
   expired: ["Expired", undefined],
@@ -57,8 +61,9 @@ const ACCESS: Record<string, [string, "success" | "warning" | "danger" | undefin
   refunded: ["Refunded", "danger"],
 };
 
-export function AccessBadge({ status }: { status: string }) {
-  const [label, type] = ACCESS[status] ?? [status, undefined];
+export function AccessBadge({ item }: { item: AccessItem }) {
+  const usedUp = item.status === "active" && item.files.length > 0 && item.files.every((file) => file.downloads_left === 0);
+  const [label, type] = ACCESS[usedUp ? "limit" : item.status] ?? [item.status, undefined];
   return (
     <swell-badge size="small" type={type}>
       {label}
@@ -83,12 +88,12 @@ export function Tile({ type, link }: { type?: string; link?: boolean }) {
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        width: "34px",
-        height: "34px",
+        width: "32px",
+        height: "32px",
         border: LINE,
-        borderRadius: "6px",
+        borderRadius: "var(--swell-border-small-radius, 6px)",
         background: "var(--swell-color-secondary-background)",
-        color: MUTED,
+        color: "color-mix(in srgb, var(--swell-color-muted) 70%, var(--swell-color-foreground))",
         fontSize: "10px",
         fontWeight: 600,
         letterSpacing: "0.02em",
@@ -177,7 +182,7 @@ export function accessEnd(item: AccessItem) {
 export function KeyList({ keys }: { keys: AccessItem["keys"] }) {
   if (!keys.length) return null;
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "4px" }}>
+    <ul style={{ ...LIST, display: "grid", gap: "4px" }}>
       {keys.map((key) => (
         <li key={key.key} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
           <code style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "12.5px", overflowWrap: "anywhere" }}>{key.key}</code>

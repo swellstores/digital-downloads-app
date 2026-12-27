@@ -1,5 +1,5 @@
 import type { ComponentProps } from "@swell/apps-sdk/components";
-import { AccessBadge, accessEnd, KeyList, LINE, ManageLink, MUTED, plural, ROOT, useCall, useLoad, type AccessItem } from "./lib/ui";
+import { AccessBadge, accessEnd, KeyList, LINE, LIST, ManageLink, MUTED, plural, ROOT, ROW, useCall, useLoad, type AccessItem } from "./lib/ui";
 
 // The Downloads tab on a customer's page in the dashboard: everything they were given access to, newest first.
 // Read-only: access is changed on the app's Buyers page.
@@ -25,15 +25,15 @@ export default function CustomerDownloads({ context, fetch }: ComponentProps<unk
       {!data && !error && <swell-skeleton />}
       {data && !data.items.length && <swell-text>This customer hasn't bought anything digital.</swell-text>}
       {data && data.items.length > 0 && (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {data.items.map((item) => (
-            <li key={item.id} style={{ display: "grid", gap: "4px", padding: "10px 0", borderBottom: LINE }}>
-              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+        <ul style={LIST}>
+          {data.items.map((item, index) => (
+            <li key={item.id} style={{ display: "grid", gap: "4px", padding: `${index ? "10px" : "0"} 0 10px`, borderBottom: LINE }}>
+              <div style={{ ...ROW, gap: "4px 8px" }}>
                 <swell-text type="strong">
                   {item.product}
                   {item.variant ? ` · ${item.variant}` : ""}
                 </swell-text>
-                <AccessBadge status={item.status} />
+                <AccessBadge item={item} />
               </div>
               <span style={{ color: MUTED }}>
                 {item.order_number ? `Order #${item.order_number} · ` : ""}

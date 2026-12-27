@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentProps } from "@swell/apps-sdk/components";
 import type { FileRow, ProductOption } from "../frontend/lib/types";
 import { uploadFile, type Call } from "../frontend/lib/upload";
-import { Btn, formatSize, LINE, ManageLink, MUTED, plural, Progress, ROOT, Tile, useCall, useLoad } from "./lib/ui";
+import { Btn, formatSize, LINE, LIST, ManageLink, MUTED, plural, Progress, ROOT, ROW, Tile, useCall, useLoad } from "./lib/ui";
 
 // The Digital delivery tab on a product's page in the dashboard: the files and links buyers get, managed right there.
 // Every change is saved at once through the app's admin routes, so the field holds no value of its own and the
@@ -37,7 +37,9 @@ interface Upload {
   error?: string;
 }
 
-const ROW = { display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" };
+const FORM = { display: "grid", gap: "12px", padding: "12px", borderRadius: "var(--swell-border-radius, 8px)", background: "var(--swell-color-secondary-background)" };
+// Fields beside each other, their tops in line whether or not they have a hint
+const FIELDS = { display: "grid", gap: "12px", alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" };
 const SR_ONLY = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" };
 const message = (e: unknown) => (e as Error).message;
 
@@ -64,16 +66,16 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
   const sortTimer = useRef<ReturnType<typeof setTimeout>>();
   const sorting = useRef<Promise<unknown>>(Promise.resolve());
   const orderAtDragStart = useRef("");
-  const focusHandle = useRef<string | null>(null);
+  // What gets the focus once the change is drawn, when the change takes away or re-inserts what had it
+  const focusNext = useRef<string | null>(null);
   // The list as last rendered, for work that runs later (saving the order)
   const shown = useRef<FileRow[]>([]);
   shown.current = data?.files ?? [];
 
-  // A row moved with the keyboard may have been re-inserted, which drops the focus: put it back on its handle
   useEffect(() => {
-    if (!focusHandle.current) return;
-    root.current?.querySelector<HTMLElement>(`[data-handle="${focusHandle.current}"]`)?.focus();
-    focusHandle.current = null;
+    if (!focusNext.current) return;
+    root.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
+    focusNext.current = null;
   });
 
   if (!id) return <swell-text>Save the product to add files.</swell-text>;
@@ -145,6 +147,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
     try {
       await call(`/files/${file.id}`, { json: { action: "delete" } });
       setFiles((list) => list.filter((other) => other.id !== file.id));
+      focusNext.current = "[data-add]";
       ok(`${file.kind === "file" ? "File" : "Link"} removed.`);
     } catch (e) {
       failed(e);
@@ -152,6 +155,11 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
       setBusy(false);
       setRemoving(null);
     }
+  };
+
+  const closeLinkForm = () => {
+    setAdding(false);
+    focusNext.current = "[data-add]";
   };
 
   const isFileDrag = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"));
@@ -186,7 +194,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
           {!files.length && <swell-text>No files yet. Buyers get what you add here right after they pay.</swell-text>}
 
           {files.length > 0 && (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, borderTop: LINE }}>
+            <ul style={{ ...LIST, borderTop: LINE }}>
               {files.map((file, index) => (
                 <li
                   key={file.id}
@@ -216,7 +224,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                       aria-label={`Reorder ${file.name}`}
                       aria-describedby="reorder-hint"
                       title="Drag to reorder, or press the up and down arrow keys"
-                      style={{ flex: "none", display: "inline-flex", padding: "6px 2px", color: MUTED, cursor: "grab", borderRadius: "4px" }}
+                      style={{ flex: "none", display: "inline-flex", padding: "6px 2px", color: MUTED, cursor: "grab", borderRadius: "var(--swell-border-xsmall-radius, 4px)" }}
                       onDragStart={(event) => {
                         if (!event.dataTransfer) return;
                         event.dataTransfer.effectAllowed = "move";
@@ -235,7 +243,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                         const to = index + (event.key === "ArrowUp" ? -1 : 1);
                         if (to < 0 || to >= files.length) return;
                         move(file.id, to);
-                        focusHandle.current = file.id;
+                        focusNext.current = `[data-handle="${file.id}"]`;
                         setMoved(`${file.name} moved to position ${to + 1} of ${files.length}`);
                         saveOrderSoon(600);
                       }}
@@ -257,26 +265,56 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                       </span>
                     </div>
                     <span style={{ color: MUTED }}>{plural(file.downloads, "download")} in the last 30 days</span>
-                    <div style={{ display: "flex", gap: "4px" }}>
-                      <Btn size="small" variant="secondary" appearance="plain" onClick={() => (setRemoving(null), setEditing(editing === file.id ? null : file.id))}>
+                    <div style={{ display: "flex", gap: "4px", marginLeft: "auto" }}>
+                      <Btn
+                        size="small"
+                        variant="secondary"
+                        appearance="plain"
+                        data-edit={file.id}
+                        aria-label={`Edit ${file.name}`}
+                        aria-expanded={editing === file.id}
+                        onClick={() => (setRemoving(null), setEditing(editing === file.id ? null : file.id))}
+                      >
                         Edit
                       </Btn>
-                      <Btn size="small" variant="destructive" appearance="plain" onClick={() => (setEditing(null), setRemoving(file.id))}>
+                      <Btn
+                        size="small"
+                        variant="destructive"
+                        appearance="plain"
+                        data-remove={file.id}
+                        aria-label={`Remove ${file.name}`}
+                        aria-expanded={removing === file.id}
+                        onClick={() => {
+                          setEditing(null);
+                          setRemoving(file.id);
+                          focusNext.current = "[data-keep]";
+                        }}
+                      >
                         Remove
                       </Btn>
                     </div>
                   </div>
                   {removing === file.id && (
                     <div style={ROW}>
-                      <span>
+                      <span role="alert" style={{ flex: "1 1 260px" }}>
                         Remove {file.name}? Buyers lose it at once.{file.kind === "file" ? " The file stays in your storage." : ""}
                       </span>
-                      <Btn size="small" variant="destructive" loading={busy} onClick={() => remove(file)}>
-                        Remove
-                      </Btn>
-                      <Btn size="small" variant="secondary" appearance="plain" onClick={() => setRemoving(null)}>
-                        Cancel
-                      </Btn>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        <Btn
+                          size="small"
+                          variant="secondary"
+                          data-keep
+                          onClick={() => {
+                            setRemoving(null);
+                            focusNext.current = `[data-remove="${file.id}"]`;
+                          }}
+                        >
+                          Cancel
+                        </Btn>
+                        <Btn size="small" variant="destructive" loading={busy} onClick={() => remove(file)}>
+                          Remove
+                        </Btn>
+                      </div>
                     </div>
                   )}
                   {editing === file.id && (
@@ -288,7 +326,10 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                         setFiles((list) => list.map((other) => (other.id === next.id ? next : other)));
                         ok(text);
                       }}
-                      onClose={() => setEditing(null)}
+                      onClose={() => {
+                        setEditing(null);
+                        focusNext.current = `[data-edit="${file.id}"]`;
+                      }}
                     />
                   )}
                 </li>
@@ -303,7 +344,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
           </span>
 
           {uploads.length > 0 && (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "8px" }}>
+            <ul style={{ ...LIST, display: "grid", gap: "8px" }}>
               {uploads.map((item) => (
                 <li key={item.key} style={{ display: "grid", gap: "4px" }}>
                   <div style={{ ...ROW, justifyContent: "space-between" }}>
@@ -344,8 +385,8 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                   ...ROW,
                   flex: "1 1 260px",
                   justifyContent: "center",
-                  padding: "14px",
-                  border: `1.5px dashed var(${dropping ? "--swell-color-accent" : "--swell-color-border"})`,
+                  padding: "10px 14px",
+                  border: `1px dashed var(${dropping ? "--swell-color-accent" : "--swell-color-secondary-border"})`,
                   borderRadius: "var(--swell-border-radius, 8px)",
                   background: dropping ? "var(--swell-color-secondary-background)" : "transparent",
                 }}
@@ -367,15 +408,17 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
               </div>
             )}
             {!adding && (
-              <Btn size="small" variant="secondary" appearance="outline" onClick={() => setAdding(true)}>
+              <Btn size="small" variant="secondary" data-add onClick={() => setAdding(true)}>
                 Add a link
               </Btn>
             )}
           </div>
-          {adding && <LinkForm productId={id} call={call} onAdded={(saved) => (added(saved, "Link added."), setAdding(false))} onClose={() => setAdding(false)} />}
+          {adding && <LinkForm productId={id} call={call} onAdded={(saved) => (added(saved, "Link added."), closeLinkForm())} onClose={closeLinkForm} />}
 
-          {files.length > 0 && <EmailBuyers productId={id} fileId={files[0].id} call={call} />}
-          {links && <ManageLink href={links.manage_url} />}
+          <div style={{ ...ROW, justifyContent: "space-between" }}>
+            {files.length > 0 && <EmailBuyers productId={id} fileId={files[0].id} call={call} />}
+            {links && <ManageLink href={links.manage_url} />}
+          </div>
         </>
       )}
     </div>
@@ -427,8 +470,8 @@ function Editor({ file, product, call, onSaved, onClose }: { file: FileRow; prod
   };
 
   return (
-    <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "var(--swell-border-radius, 8px)", background: "var(--swell-color-secondary-background)" }}>
-      <div style={{ display: "grid", gap: "10px", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+    <div style={FORM}>
+      <div style={FIELDS}>
         <swell-input label="Name" hint="What buyers see" value={name} oninput={(event) => setName(event.target.value)} />
         <swell-input label="Version" optional="optional" placeholder="2.1" value={version} oninput={(event) => setVersion(event.target.value)} />
         {product.variants.length > 0 && (
@@ -499,8 +542,8 @@ function LinkForm({ productId, call, onAdded, onClose }: { productId: string; ca
   };
 
   return (
-    <div style={{ display: "grid", gap: "10px", padding: "12px", borderRadius: "var(--swell-border-radius, 8px)", background: "var(--swell-color-secondary-background)" }}>
-      <div style={{ display: "grid", gap: "10px", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+    <div style={FORM}>
+      <div style={FIELDS}>
         <swell-input label="Name" hint="What buyers see" value={name} oninput={(event) => setName(event.target.value)} />
         <swell-input type="url" label="Link" placeholder="https://" hint="Dropbox, Google Drive, Vimeo, Notion or any other https address" value={url} oninput={(event) => setUrl(event.target.value)} />
       </div>
@@ -543,11 +586,11 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
   };
 
   return (
-    <div style={{ display: "grid", gap: "10px" }}>
+    <div style={{ display: "grid", gap: "12px", ...(open || result ? { flex: "1 1 100%" } : {}) }}>
       {result && <swell-status type={result.type}>{result.text}</swell-status>}
       {!open ? (
         <div>
-          <Btn size="small" variant="secondary" appearance="plain" onClick={() => setOpen(true)}>
+          <Btn size="small" variant="secondary" onClick={() => setOpen(true)}>
             Email past buyers…
           </Btn>
         </div>
