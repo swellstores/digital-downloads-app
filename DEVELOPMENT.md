@@ -13,7 +13,7 @@
 | `components/` | The dashboard's product, order and customer fields (Preact). |
 | `test/` | Vitest unit tests, run in workerd against an in-memory fake of the Swell API (`test/helpers/fake-swell.ts`). |
 | `docs/app-guide.md` | Draft of the developers.swell.is app guide. |
-| `design/listing/` | Sources for the App Store icon, cover and gallery images. `sh design/listing/render.sh` rebuilds them into `assets/` with headless Chrome. |
+| `design/listing/` | Sources for the App Store icon and cover. `sh design/listing/render.sh` rebuilds them into `assets/` with headless Chrome. It also redraws the gallery images as they were in version 1: discard those, the ones in `assets/screenshots/` show the app as it is now. |
 
 ## Running and deploying
 
