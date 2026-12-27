@@ -13,8 +13,9 @@ const configure = ([{ configure }, { default: look }]) => configure({ ...look, .
 
 function show(theme) {
   shown = theme;
-  const { scheme, ui = {} } = theme;
+  const { scheme, dashboard = "", ui = {} } = theme;
   root.dataset.theme = scheme;
+  root.dataset.dashboard = dashboard;
   root.style.colorScheme = scheme;
   // The last theme's own values go, so nothing of it stays behind
   for (const name of names) root.style.removeProperty(`--swell-dashboard-${name}`);

@@ -1105,3 +1105,16 @@ body:has(.drawer) .toast {
     margin-left: 0;
   }
 }
+
+/* Classic keeps its Get help button and the free trial's note over the page, up to 73px from the window's bottom */
+[data-dashboard="classic"] {
+  .page {
+    padding-bottom: 96px;
+  }
+  .drawer-foot {
+    padding-bottom: 80px;
+  }
+  &:has(.drawer) .toast {
+    bottom: 140px;
+  }
+}
