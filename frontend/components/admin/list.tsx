@@ -50,6 +50,15 @@ export function useFilters(path: string) {
   }, [busy, params]);
 
   return { params, busy, search, setSearch, go, clear, refresh: () => startTransition(() => router.refresh()) };
+  // On a phone the statuses may not all fit and scroll sideways: the page opens with the chosen one in sight
+  useEffect(() => {
+    customElements.whenDefined("swell-radio-option").then(() => {
+      const bar = document.querySelector<HTMLInputElement>(".toolbar > swell-radio");
+      const chosen = bar?.querySelector(`[value="${bar.value}"]`);
+      if (chosen) bar!.scrollLeft = chosen.getBoundingClientRect().right - bar!.getBoundingClientRect().right;
+    });
+  }, []);
+
 }
 
 export function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
