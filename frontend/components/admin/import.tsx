@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { parseCsv, toCsv } from "@/lib/csv";
+import { swap } from "@/lib/focus";
 import type { BuyerRow, ImportResult, OrdersBatch, OrdersCount, ProductMatches } from "@/lib/import-types";
 import type { ProductOption } from "@/lib/types";
 import { number, plural } from "./bits";
@@ -84,22 +85,29 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
   // after: where to go on from when it stopped with an error
   const [run, setRun] = useState<{ checked: number; granted: number; done: boolean; after?: string | null; error?: string } | null>(null);
   const waiting = Math.max(count.orders - count.with_access, 0);
+  const body = useRef<HTMLDivElement>(null);
+  // The run's line, Continue, or how it ended: each takes the place of the one before it, and the focus
+  const show = (next: typeof run) =>
+    swap(
+      () => setRun(next),
+      () => body.current?.querySelector('.btn, [tabindex="-1"]'),
+    );
 
   const start = async () => {
     let { after = null, checked, granted } = run ?? { checked: 0, granted: 0 };
-    setRun({ checked, granted, done: false });
+    show({ checked, granted, done: false });
     try {
       do {
         const batch: OrdersBatch = await api<OrdersBatch>("/import/orders", { after, email });
         checked += batch.checked;
         granted += batch.granted;
         after = batch.next;
-        setRun({ checked, granted, done: !after });
+        show({ checked, granted, done: !after });
       } while (after);
       toast(granted ? `${plural(granted, "order")} now ${granted === 1 ? "has its" : "have their"} downloads.` : "Every order already had its downloads.");
       router.refresh();
     } catch (error) {
-      setRun({ checked, granted, done: false, after, error: (error as Error).message });
+      show({ checked, granted, done: false, after, error: (error as Error).message });
     }
   };
 
@@ -111,7 +119,7 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
           <p className="card-sub">Orders you brought over are history, so their buyers got no downloads. Give them access here.</p>
         </div>
       </div>
-      <div className="card-body stack">
+      <div className="card-body stack" ref={body}>
         {!count.orders ? (
           <p className="muted">No paid orders include a product with files or license keys yet. Add your files first, then come back.</p>
         ) : (
@@ -175,6 +183,9 @@ function CsvBuyers() {
   const [progress, setProgress] = useState<number | null>(null);
   // stopped: the error that ended the run before its last row
   const [result, setResult] = useState<(ImportResult & { stopped?: string }) | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // A step whose button goes: the focus goes to what takes its place
+  const show = (change: () => void, next: string) => swap(change, () => body.current?.querySelector(next));
 
   const choose = async (picked: File | undefined) => {
     if (!picked) return;
@@ -183,8 +194,7 @@ function CsvBuyers() {
     setFile(null);
     const parsed = readBuyers(picked.name, await picked.text());
     if (typeof parsed === "string") return setProblem(parsed);
-    setProblem("");
-    setFile(parsed);
+    show(() => (setProblem(""), setFile(parsed)), "[tabindex]");
     try {
       const found = await api<{ matches: ProductMatches }>("/import/buyers", { action: "match", products: [...new Set(parsed.rows.map((r) => r.product))] });
       setMatches(found.matches);
@@ -203,8 +213,8 @@ function CsvBuyers() {
   const start = async () => {
     const rows: BuyerRow[] = ready.map((row) => ({ line: row.line, email: row.email, name: row.name, product_id: matches![row.product]!.id, date: row.date || null, key: row.key || null }));
     const total: ImportResult = { added: 0, kept: 0, failed: [] };
-    setResult(null);
-    setProgress(0);
+    show(() => (setResult(null), setProgress(0)), ".hint[tabindex]");
+    const end = (how: typeof result) => show(() => (setResult(how), setProgress(null)), ".callout[tabindex]");
     try {
       for (let i = 0; i < rows.length; i += BATCH) {
         const batch = await api<ImportResult>("/import/buyers", { action: "run", rows: rows.slice(i, i + BATCH), email });
@@ -213,12 +223,10 @@ function CsvBuyers() {
         total.failed.push(...batch.failed);
         setProgress(Math.min(i + BATCH, rows.length));
       }
-      setResult(total);
+      end(total);
       toast(`${plural(total.added, "buyer")} imported.`);
     } catch (error) {
-      setResult({ ...total, stopped: (error as Error).message });
-    } finally {
-      setProgress(null);
+      end({ ...total, stopped: (error as Error).message });
     }
   };
 
@@ -238,7 +246,7 @@ function CsvBuyers() {
           <p className="card-sub">From Gumroad, Payhip, SendOwl, Sky Pilot, Lemon Squeezy or anywhere else that exports a CSV file.</p>
         </div>
       </div>
-      <div className="card-body stack">
+      <div className="card-body stack" ref={body}>
         <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={(e) => (choose(e.currentTarget.files?.[0]), (e.currentTarget.value = ""))} />
         {!file && (
           <>
@@ -283,11 +291,11 @@ function CsvBuyers() {
         {file && (
           <>
             <div className="row spread">
-              <span>
+              <span tabIndex={-1}>
                 <span className="strong">{file.name}</span> <span className="muted">· {plural(file.rows.length, "buyer")}</span>
               </span>
               {progress === null && (
-                <button type="button" className="linklike" onClick={() => (setFile(null), setMatches(null), setResult(null))}>
+                <button type="button" className="linklike" onClick={() => show(() => (setFile(null), setMatches(null), setResult(null)), "swell-button")}>
                   Choose another file
                 </button>
               )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { swap } from "@/lib/focus";
 import type { FileRow, ProductOption } from "@/lib/types";
 import { callWith, uploadFile } from "@/lib/upload";
 import { FileTile, formatSize, number, Thumb } from "./bits";
@@ -91,7 +92,7 @@ export default function FilePanel({
         changelog,
       });
       if (next.version !== row.version || next.url !== row.url) (setReplaced(true), setTelling(true));
-      setRow(next);
+      swap(() => setRow(next));
       toast("Saved.");
       onChanged();
     });
@@ -116,10 +117,10 @@ export default function FilePanel({
   const email = () =>
     run("email", async () => {
       await api(`/files/${row!.id}`, { action: "email_buyers", product_id: row!.product_id, message, reset_counts: reset });
-      setMessage("");
-      setReplaced(false);
-      setTelling(false);
-      tell.current?.focus();
+      swap(
+        () => (setMessage(""), setReplaced(false), setTelling(false)),
+        () => tell.current,
+      );
       toast("Emails are on their way to everyone with access to this product.");
     });
 

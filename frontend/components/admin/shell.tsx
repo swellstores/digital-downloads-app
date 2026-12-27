@@ -3,7 +3,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { keepFocus } from "@/lib/focus";
 import { ZoneContext } from "./date";
 
 type Toast = { message: string; tone?: "danger" };
@@ -45,8 +44,6 @@ export function Shell({ keysTab, children }: { keysTab: ReactNode; children: Rea
     setToast({ message, tone });
     timer.current = setTimeout(() => setToast(null), tone ? 7000 : 4500);
   }, []);
-
-  useEffect(() => keepFocus(document.body), []);
 
   useEffect(() => {
     if (window.parent === window) return;

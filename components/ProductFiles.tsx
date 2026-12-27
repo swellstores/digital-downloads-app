@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentProps } from "@swell/apps-sdk/components";
 import type { FileRow, ProductOption } from "../frontend/lib/types";
-import { keepFocus } from "../frontend/lib/focus";
 import { uploadFile, type Call } from "../frontend/lib/upload";
 import { Btn, formatSize, LINE, LIST, ManageLink, MUTED, plural, Progress, ROOT, ROW, Tile, useCall, useLoad } from "./lib/ui";
 
@@ -75,10 +74,14 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
 
   useEffect(() => {
     if (!focusNext.current) return;
-    root.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
+    // Not while the merchant types in the dashboard around the field
+    if (document.hasFocus()) root.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
     focusNext.current = null;
   });
-  useEffect(() => (root.current ? keepFocus(root.current) : undefined), [id]);
+  // For a change that follows a request: only if the focus is still in the part that goes
+  const focusAfter = (going: string, next: string) => {
+    if (root.current?.querySelector(going)?.contains(document.activeElement)) focusNext.current = next;
+  };
 
   if (!id) return <swell-text>Save the product to add files.</swell-text>;
 
@@ -149,7 +152,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
     try {
       await call(`/files/${file.id}`, { json: { action: "delete" } });
       setFiles((list) => list.filter((other) => other.id !== file.id));
-      focusNext.current = "[data-add]";
+      focusAfter("li:has([data-keep])", "[data-add]");
       ok(`${file.kind === "file" ? "File" : "Link"} removed.`);
     } catch (e) {
       failed(e);
@@ -161,7 +164,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
 
   const closeLinkForm = () => {
     setAdding(false);
-    focusNext.current = "[data-add]";
+    focusAfter("[data-link]", "[data-add]");
   };
 
   const isFileDrag = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes("Files"));
@@ -330,7 +333,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                       }}
                       onClose={() => {
                         setEditing(null);
-                        focusNext.current = `[data-edit="${file.id}"]`;
+                        focusAfter(`li:has([data-edit="${file.id}"])`, `[data-edit="${file.id}"]`);
                       }}
                     />
                   )}
@@ -359,7 +362,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
                       </span>
                     </span>
                     {item.error && (
-                      <Btn size="small" variant="secondary" appearance="plain" onClick={() => setUploads((list) => list.filter((other) => other.key !== item.key))}>
+                      <Btn size="small" variant="secondary" appearance="plain" onClick={() => (setUploads((list) => list.filter((other) => other.key !== item.key)), (focusNext.current = "[data-add]"))}>
                         Dismiss
                       </Btn>
                     )}
@@ -410,7 +413,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
               </div>
             )}
             {!adding && (
-              <Btn size="small" variant="secondary" data-add onClick={() => setAdding(true)}>
+              <Btn size="small" variant="secondary" data-add onClick={() => (setAdding(true), (focusNext.current = "[data-link]"))}>
                 Add a link
               </Btn>
             )}
@@ -544,7 +547,7 @@ function LinkForm({ productId, call, onAdded, onClose }: { productId: string; ca
   };
 
   return (
-    <div style={FORM}>
+    <div style={FORM} data-link tabIndex={-1}>
       <div style={FIELDS}>
         <swell-input label="Name" hint="What buyers see" value={name} oninput={(event) => setName(event.target.value)} />
         <swell-input type="url" label="Link" placeholder="https://" hint="Dropbox, Google Drive, Vimeo, Notion or any other https address" value={url} oninput={(event) => setUrl(event.target.value)} />
@@ -571,6 +574,19 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ type: "success" | "danger"; text: string } | null>(null);
 
+  // The button and the form take each other's place, and the focus goes along: to the whole form, whose first field comes
+  // next, since the kit may not have drawn the field yet
+  const box = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  const show = (form: boolean) => {
+    focused.current = document.hasFocus() && box.current!.contains(document.activeElement);
+    setOpen(form);
+  };
+  useEffect(() => {
+    if (focused.current) (open ? box.current : box.current!.querySelector<HTMLElement>("swell-button"))?.focus();
+    focused.current = false;
+  }, [open]);
+
   const send = async () => {
     setBusy(true);
     setResult(null);
@@ -578,7 +594,7 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
       await call(`/files/${fileId}`, { json: { action: "email_buyers", product_id: productId, message: text, reset_counts: reset } });
       setText("");
       setReset(false);
-      setOpen(false);
+      show(false);
       setResult({ type: "success", text: "Emails are on their way to everyone with access to this product." });
     } catch (e) {
       setResult({ type: "danger", text: message(e) });
@@ -588,12 +604,11 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
   };
 
   return (
-    <div style={{ display: "grid", gap: "12px", ...(open || result ? { flex: "1 1 100%" } : {}) }}>
+    <div ref={box} tabIndex={-1} style={{ display: "grid", gap: "12px", ...(open || result ? { flex: "1 1 100%" } : {}) }}>
       {result && <swell-status type={result.type}>{result.text}</swell-status>}
       {!open ? (
-        // The key keeps it apart from the form's last row, whose Send would otherwise take its place and the focus
-        <div key="closed">
-          <Btn size="small" variant="secondary" onClick={() => setOpen(true)}>
+        <div>
+          <Btn size="small" variant="secondary" onClick={() => show(true)}>
             Email past buyers…
           </Btn>
         </div>
@@ -613,7 +628,7 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
             <Btn size="small" loading={busy} onClick={send}>
               Send
             </Btn>
-            <Btn size="small" variant="secondary" appearance="plain" onClick={() => setOpen(false)}>
+            <Btn size="small" variant="secondary" appearance="plain" onClick={() => show(false)}>
               Cancel
             </Btn>
           </div>

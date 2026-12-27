@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { moveFocus, swap } from "@/lib/focus";
 import { K } from "./kit";
 
 // A panel over the page, at the right: one record, or one task, without leaving the list. Escape and a press outside
 // close it. The page behind can't be reached while it is open; the focus starts on its close button and goes back to
-// where it was.
+// what opened it: a button, or a list's row. If that row has gone, to the one now in its place, else the one before it.
 export function Drawer({
   title,
   sub,
@@ -29,7 +30,10 @@ export function Drawer({
   close.current = onClose;
 
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const before = document.activeElement;
+    const list = before?.closest("tbody");
+    const rows = () => [...(list?.querySelectorAll(".rowlink") ?? [])];
+    const at = rows().indexOf(before!);
     const page = document.querySelector<HTMLElement>("main")!;
     page.inert = true;
     closeRef.current?.focus();
@@ -41,7 +45,7 @@ export function Drawer({
     return () => {
       window.removeEventListener("keydown", onKey);
       page.inert = false;
-      before?.focus?.();
+      moveFocus(before?.isConnected ? before : rows().slice(0, at + 1).pop());
     };
   }, []);
 
@@ -79,24 +83,20 @@ export function CloseButton({ label, onClick, ref }: { label: string; onClick: (
 export function Foot({ risky, children }: { risky?: { label: string; ask: string; busy: boolean; onConfirm: () => Promise<unknown> }; children: ReactNode }) {
   const [asking, setAsking] = useState(false);
   const row = useRef<HTMLDivElement>(null);
-  const swapped = useRef(false);
-
-  // The buttons change places with the question, or with the way back once it is done: the focus stays in the row
-  useEffect(() => {
-    if (swapped.current) row.current?.querySelector<HTMLElement>("swell-button")?.focus();
-    swapped.current = true;
-  }, [asking, !risky]);
+  const open = risky && asking;
+  // The buttons change places with the question, which starts on Cancel
+  const ask = (next: boolean) => swap(() => setAsking(next), () => row.current?.querySelector("swell-button"));
 
   return (
-    <div className="row spread" ref={row}>
-      {risky && asking ? (
+    <div key={open ? "question" : "buttons"} className="row spread" ref={row}>
+      {open ? (
         <>
           <span role="status">{risky.ask}</span>
           <span className="row">
-            <K as="swell-button" variant="secondary" onClick={() => setAsking(false)}>
+            <K as="swell-button" variant="secondary" onClick={() => ask(false)}>
               Cancel
             </K>
-            <K as="swell-button" variant="destructive" loading={risky.busy || undefined} onClick={() => risky.onConfirm().then(() => setAsking(false))}>
+            <K as="swell-button" variant="destructive" loading={risky.busy || undefined} onClick={() => risky.onConfirm().then(() => ask(false))}>
               {risky.label}
             </K>
           </span>
@@ -105,7 +105,7 @@ export function Foot({ risky, children }: { risky?: { label: string; ask: string
         <>
           <span>
             {risky && (
-              <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setAsking(true)}>
+              <K as="swell-button" variant="destructive" appearance="plain" onClick={() => ask(true)}>
                 {risky.label}…
               </K>
             )}

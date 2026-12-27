@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { moveFocus, swap } from "@/lib/focus";
 import type { FileMatch, ProductOption } from "@/lib/types";
 import { callWith, uploadFile } from "@/lib/upload";
 import { CheckDot, FileTile, fileType, formatSize, plural } from "./bits";
@@ -39,6 +41,10 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
   const [switched, setSwitched] = useState<string[]>([]);
   const abort = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const rows = useRef<HTMLUListElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  // The panel's main button, as it is by then: Upload, how far it is, or Done
+  const main = () => foot.current?.querySelector("swell-button:not([variant], [disabled])");
 
   const patch = (key: string, changes: Partial<Item>) => setItems((list) => list.map((item) => (item.key === key ? { ...item, ...changes } : item)));
 
@@ -76,6 +82,13 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
     ]);
     if (!product) match(extra);
   };
+
+  // The focus goes to the file now in its place, else to the one before it, else to choosing files
+  const remove = (key: string, at: number) =>
+    swap(
+      () => setItems((list) => list.filter((item) => item.key !== key)),
+      () => rows.current!.children[at] ?? rows.current!.lastElementChild ?? rows.current!.previousElementSibling,
+    );
 
   // More files dropped on the page while the panel is open
   const dropped = useRef(files);
@@ -120,18 +133,18 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
         patch(item.key, { status: "error", sent: 0, error: (error as Error).message });
       }
     }
-    setRun(null);
+    swap(() => (setRun(null), setStopping(false)), main);
     setSwitched((names) => [...new Set([...names, ...nowDigital])]);
     onDone();
     if (failed) toast(`${plural(failed, "file")} didn't upload. Check the message on each and try again.`, "danger");
     else if (!abort.current.signal.aborted) toast(`${plural(waiting.length, "file")} uploaded.`);
   };
 
-  // Closing while files upload asks first, in the panel's last row
+  // Closing while files upload asks first, in the panel's last row. The focus goes to "Keep uploading", wherever it was.
   const close = () => {
-    if (running && !stopping) return setStopping(true);
-    abort.current?.abort();
-    onClose();
+    if (!running) return onClose();
+    flushSync(() => setStopping(true));
+    moveFocus(foot.current?.querySelector("swell-button"));
   };
 
   const finished = !running && items.length > 0 && waiting.length === 0;
@@ -143,15 +156,15 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
       wide
       onClose={close}
       foot={
-        <div className="row spread">
+        <div className="row spread" ref={foot}>
           {stopping && running ? (
             <>
               <span role="alert">Stop uploading? Files that haven&apos;t finished won&apos;t be saved.</span>
-              <span className="row">
-                <K as="swell-button" variant="secondary" onClick={() => setStopping(false)}>
+              <span key="question" className="row">
+                <K as="swell-button" variant="secondary" onClick={() => swap(() => setStopping(false), main)}>
                   Keep uploading
                 </K>
-                <K as="swell-button" variant="destructive" onClick={close}>
+                <K as="swell-button" variant="destructive" onClick={() => (abort.current?.abort(), onClose())}>
                   Stop
                 </K>
               </span>
@@ -181,7 +194,7 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
         </div>
       }
     >
-      <input ref={picker} type="file" multiple hidden onChange={(e) => (add([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ""))} />
+      <input ref={picker} type="file" multiple hidden onChange={(e) => (swap(() => add([...(e.currentTarget.files ?? [])]), () => rows.current?.firstElementChild), (e.currentTarget.value = ""))} />
       {switched.length > 0 && (
         <div className="callout ok" role="status">
           <span>
@@ -196,9 +209,9 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
           <span className="muted">or drop them anywhere on the Files page</span>
         </button>
       )}
-      <ul className="uploads">
-        {items.map((item) => (
-          <li key={item.key} className={item.status}>
+      <ul className="uploads" ref={rows}>
+        {items.map((item, i) => (
+          <li key={item.key} className={item.status} tabIndex={-1}>
             <div className="cell">
               <FileTile type={fileType(item.file.name)} />
               <div className="grow">
@@ -215,7 +228,7 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
               {item.status === "done" ? (
                 <CheckDot done label="Uploaded" />
               ) : (
-                !running && <CloseButton label={`Remove ${item.file.name}`} onClick={() => setItems((list) => list.filter((other) => other.key !== item.key))} />
+                !running && <CloseButton label={`Remove ${item.file.name}`} onClick={() => remove(item.key, i)} />
               )}
             </div>
             {item.status === "uploading" && (

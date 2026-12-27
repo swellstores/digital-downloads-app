@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { parseCsv } from "@/lib/csv";
+import { swap } from "@/lib/focus";
 import { IMPORT_BATCH, type ImportResult, type KeyProduct } from "@/lib/key-types";
 import type { ProductOption } from "@/lib/types";
 import { number, plural } from "./bits";
@@ -58,6 +59,7 @@ export default function KeyImport({
   const [result, setResult] = useState<ImportResult | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const closed = useRef(false);
+  const told = useRef<HTMLDivElement>(null);
   const { keys, repeats } = useMemo(() => readKeys(text), [text]);
   const running = sent !== null;
 
@@ -88,7 +90,10 @@ export default function KeyImport({
         total.left = answer.left;
         setSent(Math.min(at + IMPORT_BATCH, keys.length));
       }
-      setResult(total);
+      swap(
+        () => setResult(total),
+        () => told.current,
+      );
     } catch (error) {
       const message = (error as Error).message;
       toast(total.imported ? `Stopped after ${plural(total.imported, "key")}: ${message} Import again to add the rest; keys already there are skipped.` : message, "danger");
@@ -135,7 +140,7 @@ export default function KeyImport({
       }
     >
       {result ? (
-        <div className="callout ok" role="status">
+        <div className="callout ok" role="status" tabIndex={-1} ref={told}>
           <span>
             <span className="strong">Imported {plural(result.imported, "key")}.</span>
             {result.skipped > 0 && ` Skipped ${number(result.skipped)} that ${result.skipped === 1 ? "was" : "were"} already there.`} {number(result.left)} left to sell.

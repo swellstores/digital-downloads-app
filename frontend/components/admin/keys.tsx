@@ -8,7 +8,7 @@ import { DateText } from "./date";
 import KeyImport from "./key-import";
 import KeyPanel from "./key-panel";
 import { K } from "./kit";
-import { ListFoot, NoMatch, ProductChip, SearchField, useFilters } from "./list";
+import { ListFoot, NoMatch, ProductChip, Row, SearchField, useFilters } from "./list";
 
 const FILTERS: { value: KeyFilter; label: string }[] = [
   { value: "assigned", label: "Sold" },
@@ -138,9 +138,9 @@ export default function Keys({ data, status, orderUrlBase, productsUrl }: { data
                     const sold = row.status !== "available";
                     const productName = row.product?.name ?? "Deleted product";
                     return (
-                      <tr key={row.id} className="clickable" onClick={() => setOpen(row)}>
+                      <Row key={row.id} onOpen={() => setOpen(row)}>
                         <td className="name">
-                          <button type="button" className="rowlink mono ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(row))}>
+                          <button type="button" className="rowlink mono ellipsis">
                             {row.key}
                           </button>
                           <div className="at-s ellipsis muted small">{productName}</div>
@@ -166,7 +166,7 @@ export default function Keys({ data, status, orderUrlBase, productsUrl }: { data
                         </td>
                         <td className="num hide-s">{sold ? row.device_limit ? `${row.devices.length} of ${row.device_limit}` : row.devices.length : <span className="muted">–</span>}</td>
                         <td className="hide-m muted">{sold && !row.date_expires ? "Never" : <DateText iso={sold ? row.date_expires : null} />}</td>
-                      </tr>
+                      </Row>
                     );
                   })}
                 </tbody>

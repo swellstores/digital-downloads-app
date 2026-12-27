@@ -8,7 +8,7 @@ import { AccessBadge, Badge, Email, number } from "./bits";
 import BuyerPanel from "./buyer-panel";
 import { DateText } from "./date";
 import { K } from "./kit";
-import { ListFoot, NoMatch, ProductChip, SearchField, useFilters } from "./list";
+import { ListFoot, NoMatch, ProductChip, Row, SearchField, useFilters } from "./list";
 
 const STATUSES: { value: BuyerStatus; label: string }[] = [
   { value: "active", label: "Active" },
@@ -89,10 +89,10 @@ export default function Buyers({
                 </thead>
                 <tbody>
                   {access.buyers.map((row) => (
-                    <tr key={row.id} className="clickable" onClick={() => setOpen(row)}>
+                    <Row key={row.id} onOpen={() => setOpen(row)}>
                       <td className="name">
                         <div className="cell">
-                          <button type="button" className="rowlink ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(row))}>
+                          <button type="button" className="rowlink ellipsis">
                             {row.name ?? (row.email ? <Email value={row.email} /> : "Unknown buyer")}
                           </button>
                           {row.guest && <Badge>Guest</Badge>}
@@ -117,7 +117,7 @@ export default function Buyers({
                       <td className="hide-m muted">
                         <DateText iso={row.last_download} />
                       </td>
-                    </tr>
+                    </Row>
                   ))}
                 </tbody>
               </table>

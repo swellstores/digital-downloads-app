@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { swap } from "@/lib/focus";
 import type { KeyChange, KeyRow } from "@/lib/key-types";
 import { KeyBadge } from "./bits";
 import { DateText } from "./date";
@@ -15,17 +16,23 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
   const [row, setRow] = useState(opened);
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
+  const status = useRef<HTMLElement>(null);
+  const devices = useRef<HTMLHeadingElement>(null);
   const sold = row.status !== "available";
 
-  // An action on the key: the answer is what it changed of the row
-  const act = async (name: string, body: Record<string, unknown>, done: string) => {
+  // An action on the key: the answer is what it changed of the row. `line` shows it, and gets the focus when the action's
+  // button goes.
+  const act = async (name: string, body: Record<string, unknown>, done: string, line = status) => {
     setBusy(name);
     try {
       const change = await api<KeyChange | { deleted: true }>(`/keys/${row.id}`, body);
       toast(done);
       onChanged();
       if ("deleted" in change) return onClose();
-      setRow({ ...row, ...change });
+      swap(
+        () => setRow({ ...row, ...change }),
+        () => line.current,
+      );
     } catch (error) {
       toast((error as Error).message, "danger");
     } finally {
@@ -79,7 +86,7 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
 
       <dl className="facts">
         <dt>Status</dt>
-        <dd>
+        <dd tabIndex={-1} ref={status}>
           <KeyBadge status={row.status} />
         </dd>
         <dt>Product</dt>
@@ -118,7 +125,7 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
 
       {sold && (
         <div>
-          <h3 className="label">
+          <h3 className="label" tabIndex={-1} ref={devices}>
             Devices · {row.devices.length}
             {row.device_limit ? ` of ${row.device_limit}` : ""}
           </h3>
@@ -139,7 +146,7 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
                     variant="secondary"
                     aria-label={`Remove ${device.name || device.id}`}
                     loading={busy === device.id || undefined}
-                    onClick={() => act(device.id, { action: "remove_device", instance_id: device.id }, "Device removed. The buyer can activate another.")}
+                    onClick={() => act(device.id, { action: "remove_device", instance_id: device.id }, "Device removed. The buyer can activate another.", devices)}
                   >
                     Remove
                   </K>

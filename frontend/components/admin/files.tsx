@@ -6,7 +6,7 @@ import { FileTile, formatSize, number, Thumb } from "./bits";
 import { DateText } from "./date";
 import FilePanel from "./file-panel";
 import { K } from "./kit";
-import { ListFoot, NoMatch, ProductChip, SearchField, useFilters } from "./list";
+import { ListFoot, NoMatch, ProductChip, Row, SearchField, useFilters } from "./list";
 import UploadPanel from "./upload-panel";
 
 const KINDS = [
@@ -137,12 +137,12 @@ export default function Files({
                   {rows.map((file) => {
                     const productName = file.product?.name ?? "Deleted product";
                     return (
-                      <tr key={file.id} className="clickable" onClick={() => setOpen(file)}>
+                      <Row key={file.id} onOpen={() => setOpen(file)}>
                         <td className="name">
                           <div className="cell">
                             <FileTile type={file.type} link={file.kind === "link"} />
                             <div className="ellipsis">
-                              <button type="button" className="rowlink ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(file))}>
+                              <button type="button" className="rowlink ellipsis">
                                 {file.name}
                               </button>
                               <div className="at-s muted small">
@@ -168,7 +168,7 @@ export default function Files({
                         <td className="hide-s muted">
                           <DateText iso={file.date_updated} />
                         </td>
-                      </tr>
+                      </Row>
                     );
                   })}
                 </tbody>

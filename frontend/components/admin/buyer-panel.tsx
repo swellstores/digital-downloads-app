@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BuyerDetail, BuyerRow } from "@/lib/buyer-types";
+import { swap } from "@/lib/focus";
 import { AccessBadge, Badge, Email, KeyBadge, plural } from "./bits";
 import { DateText } from "./date";
 import { Drawer, Foot } from "./drawer";
@@ -17,6 +18,8 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
   const [busy, setBusy] = useState("");
   const [days, setDays] = useState("30");
   const [emailLink, setEmailLink] = useState(true);
+  const access = useRef<HTMLElement>(null);
+  const files = useRef<HTMLHeadingElement>(null);
   const row = detail?.row ?? listed;
   const revoked = row.status === "revoked";
 
@@ -30,13 +33,15 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [listed.id]);
 
-  // `key` names the button that shows it is working
-  const run = async (key: string, body: Record<string, unknown>) => {
+  // `key` names the button that shows it is working. `line` shows what changed, and gets the focus when that button goes.
+  const run = async (key: string, body: Record<string, unknown>, line: Element | null = access.current) => {
     setBusy(key);
     try {
       const done = await api<{ message: string; buyer: BuyerDetail }>(`/buyers/${listed.id}`, body);
-      setDetail(done.buyer);
-      setFailed(false);
+      swap(
+        () => (setDetail(done.buyer), setFailed(false)),
+        () => line,
+      );
       toast(done.message);
       onChanged();
     } catch (error) {
@@ -100,7 +105,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
           {row.variant && <span className="muted"> · Only {row.variant}</span>}
         </dd>
         <dt>Access</dt>
-        <dd>
+        <dd tabIndex={-1} ref={access}>
           <AccessBadge status={row.status} />
         </dd>
         <dt>Access ends</dt>
@@ -118,11 +123,13 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
       </dl>
 
       <div>
-        <h3 className="label">Files</h3>
+        <h3 className="label" tabIndex={-1} ref={files}>
+          Files
+        </h3>
         {failed ? (
           <p role="alert">
             <span className="error-text">The files couldn&apos;t load.</span>{" "}
-            <button type="button" className="linklike" onClick={load}>
+            <button type="button" className="linklike" onClick={() => swap(load, () => files.current)}>
               Try again
             </button>
           </p>
@@ -133,7 +140,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
             {detail.files.map((file) => (
               <li key={file.id}>
                 <span className="grow ellipsis">{file.name}</span>
-                <span className="muted tabular">{file.left === null ? `${plural(file.used, "download")}, no limit` : `${file.used} used, ${file.left} left`}</span>
+                <span className="muted tabular" tabIndex={-1}>{file.left === null ? `${plural(file.used, "download")}, no limit` : `${file.used} used, ${file.left} left`}</span>
                 <K
                   as="swell-button"
                   size="small"
@@ -141,7 +148,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
                   aria-label={`Reset the downloads of ${file.name}`}
                   disabled={!file.used || undefined}
                   loading={busy === `file ${file.id}` || undefined}
-                  onClick={() => run(`file ${file.id}`, { action: "reset_file", file_id: file.id })}
+                  onClick={(e: { currentTarget: Element }) => run(`file ${file.id}`, { action: "reset_file", file_id: file.id }, e.currentTarget.previousElementSibling)}
                 >
                   Reset
                 </K>
@@ -161,7 +168,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
               <li key={key.key} className="wrap">
                 <code className="mono">{key.key}</code>
                 {key.status !== "active" && <KeyBadge status={key.status} />}
-                <span className="muted tabular">
+                <span className="muted tabular" tabIndex={-1}>
                   {key.limit ? `${key.devices.length} of ${plural(key.limit, "device")}` : plural(key.devices.length, "device")}
                   {key.expires && key.status === "active" && (
                     <>
@@ -184,7 +191,9 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
                           variant="secondary"
                           aria-label={`Remove ${device.name || device.id}`}
                           loading={busy === `device ${key.key} ${device.id}` || undefined}
-                          onClick={() => run(`device ${key.key} ${device.id}`, { action: "remove_device", key: key.key, device: device.id })}
+                          onClick={(e: { currentTarget: Element }) =>
+                            run(`device ${key.key} ${device.id}`, { action: "remove_device", key: key.key, device: device.id }, e.currentTarget.closest(".wrap")!.querySelector(".tabular"))
+                          }
                         >
                           Remove
                         </K>
