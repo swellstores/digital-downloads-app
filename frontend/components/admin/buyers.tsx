@@ -98,17 +98,21 @@ export default function Buyers({
                           {row.guest && <Badge>Guest</Badge>}
                         </div>
                         <div className="at-m ellipsis muted small">{row.name && <Email value={row.email} />}</div>
-                        <div className="at-s ellipsis muted small">{row.product}</div>
+                        <div className="at-s muted small">
+                          <div className="cell">
+                            <span className="ellipsis">{row.product}</span>
+                            {row.variant && <span>Only {row.variant}</span>}
+                          </div>
+                        </div>
                       </td>
-                      <td className="text hide-m muted">
-                        <Email value={row.email} />
-                      </td>
+                      <td className="text hide-m muted">{row.name && row.email ? <Email value={row.email} /> : "–"}</td>
                       <td className="hide-s">{order(row.order_id, row.order_number)}</td>
                       <td className="name hide-s">
                         <div className="cell">
                           <span className="ellipsis">{row.product}</span>
                           {row.variant && <span className="muted hide-m">Only {row.variant}</span>}
                         </div>
+                        {row.variant && <div className="at-m ellipsis muted small">Only {row.variant}</div>}
                       </td>
                       <td>
                         <AccessBadge status={row.status} />
@@ -141,14 +145,10 @@ export default function Buyers({
                 </thead>
                 <tbody>
                   {log.downloads.map((row) => {
-                    const from = (
-                      <span className="cell">
-                        {PLACES[row.place ?? ""] ?? <span className="muted">–</span>}
-                        {row.retry && (
-                          <span title="Downloaded again within 30 minutes, so it didn't count against the limit">
-                            <Badge>Retry</Badge>
-                          </span>
-                        )}
+                    const place = PLACES[row.place ?? ""];
+                    const retry = row.retry && (
+                      <span title="Downloaded again within 30 minutes, so it didn't count against the limit">
+                        <Badge>Retry</Badge>
                       </span>
                     );
                     const when = <DateText iso={row.date} time />;
@@ -156,11 +156,18 @@ export default function Buyers({
                       <tr key={row.id}>
                         <td className="name">
                           {row.file}
-                          <div className="at-s muted small">{when}</div>
-                          <div className="at-s muted small">{from}</div>
+                          <div className="at-s muted small">
+                            {when}
+                            {place && ` · ${place}`} {retry}
+                          </div>
                         </td>
                         <td>{order(row.order_id, row.order_number)}</td>
-                        <td className="hide-s">{from}</td>
+                        <td className="hide-s">
+                          <span className="cell">
+                            {place ?? <span className="muted">–</span>}
+                            {retry}
+                          </span>
+                        </td>
                         <td className="hide-s muted">{when}</td>
                       </tr>
                     );

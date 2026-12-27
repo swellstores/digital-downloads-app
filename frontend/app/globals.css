@@ -331,6 +331,11 @@ a.stat:hover {
 button.linklike {
   flex: none;
 }
+/* Beside a long name, a button and a count keep their width; the name is cut short */
+swell-button,
+.items .tabular {
+  flex: none;
+}
 /* Links that look like the dashboard's buttons (server-rendered, no kit needed) */
 .btn {
   flex: none;
@@ -1059,10 +1064,12 @@ body:has(.drawer) .toast {
     height: 54px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .page {
     padding: 16px 16px 48px;
   }
+}
+@media (max-width: 640px) {
   .tabs {
     --side: 8px;
   }
@@ -1075,6 +1082,7 @@ body:has(.drawer) .toast {
   }
   .tbl td:has(.at-s) {
     height: 54px;
+    padding-block: 6px;
   }
   .tbl.tbl .name {
     width: 100%;
@@ -1083,10 +1091,17 @@ body:has(.drawer) .toast {
     flex: 1 1 100%;
     max-width: none;
   }
+  /* The filters with their counts, as wide as they are: a bit smaller, and they scroll sideways when they don't fit */
+  .toolbar > :is(swell-radio, [data-kit="swell-radio"]) {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolbar > swell-radio:defined {
+    --swell-control-font-size: 11.5px;
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr);
+  }
   .toolbar .end {
     margin-left: 0;
-  }
-  .toolbar [data-count] {
-    display: none;
   }
 }

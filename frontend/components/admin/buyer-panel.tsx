@@ -13,7 +13,7 @@ import { api, useToast } from "./shell";
 export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }: { row: BuyerRow; orderUrl: string; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
   const [detail, setDetail] = useState<BuyerDetail | null>(null);
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState("");
   const [days, setDays] = useState("30");
   const [emailLink, setEmailLink] = useState(true);
@@ -21,10 +21,10 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
   const revoked = row.status === "revoked";
 
   const load = () => {
-    setFailed("");
+    setFailed(false);
     api<{ buyer: BuyerDetail }>(`/buyers/${listed.id}`).then(
       (d) => setDetail(d.buyer),
-      (error) => setFailed((error as Error).message),
+      () => setFailed(true),
     );
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -36,6 +36,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
     try {
       const done = await api<{ message: string; buyer: BuyerDetail }>(`/buyers/${listed.id}`, body);
       setDetail(done.buyer);
+      setFailed(false);
       toast(done.message);
       onChanged();
     } catch (error) {
@@ -108,15 +109,19 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
         <dd>
           <DateText iso={row.last_download} />
         </dd>
-        <dt>Email sent</dt>
-        <dd>{detail || failed ? <DateText iso={detail?.notified} /> : <span className="sk" style={{ width: 80, height: 19 }} />}</dd>
+        {!failed && (
+          <>
+            <dt>Email sent</dt>
+            <dd>{detail ? <DateText iso={detail.notified} /> : <span className="sk" style={{ width: 80, height: 19 }} />}</dd>
+          </>
+        )}
       </dl>
 
       <div>
         <h3 className="label">Files</h3>
         {failed ? (
           <p role="alert">
-            <span className="error-text">{failed}</span>{" "}
+            <span className="error-text">The files couldn&apos;t load.</span>{" "}
             <button type="button" className="linklike" onClick={load}>
               Try again
             </button>

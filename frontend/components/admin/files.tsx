@@ -40,13 +40,13 @@ export default function Files({
   const picker = useRef<HTMLInputElement>(null);
   const productUrl = (id: string) => `${productUrlBase}${id}`;
 
-  // Files dropped anywhere on the page
+  // Files dropped anywhere on the page. While a file or link is open they are ignored: its panel may hold changes.
   useEffect(() => {
     if (!storageReady) return;
     let depth = 0;
     const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files");
     const enter = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || open) return;
       depth++;
       setDragging(true);
     };
@@ -61,7 +61,7 @@ export default function Files({
       depth = 0;
       setDragging(false);
       const dropped = [...(event.dataTransfer?.files ?? [])].filter((file) => file.size > 0 || file.type);
-      if (dropped.length) setUpload(dropped);
+      if (dropped.length && !open) setUpload(dropped);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -73,7 +73,7 @@ export default function Files({
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
     };
-  }, [storageReady]);
+  }, [storageReady, open]);
 
   const rows = list.files;
   const searched = params.get("search") || "";
@@ -145,7 +145,12 @@ export default function Files({
                               <button type="button" className="rowlink ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(file))}>
                                 {file.name}
                               </button>
-                              <span className="at-s ellipsis muted small">{productName}</span>
+                              <div className="at-s muted small">
+                                <div className="cell">
+                                  <span className="ellipsis">{productName}</span>
+                                  {file.variant && <span>Only {file.variant}</span>}
+                                </div>
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -153,7 +158,10 @@ export default function Files({
                         <td className="name hide-s">
                           <div className="cell">
                             <Thumb src={file.product?.image} />
-                            <span className="ellipsis">{productName}</span>
+                            <div className="ellipsis">
+                              {productName}
+                              {file.variant && <div className="at-m ellipsis muted small">Only {file.variant}</div>}
+                            </div>
                             {file.variant && <span className="muted hide-m">Only {file.variant}</span>}
                           </div>
                         </td>

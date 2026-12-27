@@ -32,7 +32,9 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
     files.map((file, i) => ({ key: `${i}:${file.name}`, file, product: product ?? null, by: null, replaces: null, replace: true, status: "ready", sent: 0 })),
   );
   const [matching, setMatching] = useState(!product && files.length > 0);
-  const [running, setRunning] = useState(false);
+  // The files being uploaded, by key. Ones dropped meanwhile are for the next upload.
+  const [run, setRun] = useState<string[] | null>(null);
+  const running = run !== null;
   const [stopping, setStopping] = useState(false);
   const [switched, setSwitched] = useState<string[]>([]);
   const abort = useRef<AbortController | null>(null);
@@ -86,12 +88,13 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
 
   const waiting = items.filter((item) => item.status === "ready" || item.status === "error");
   const unassigned = waiting.filter((item) => !item.product).length;
-  const at = items.findIndex((item) => item.status === "uploading") + 1;
-  const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
-  const sentBytes = items.reduce((sum, item) => sum + (item.status === "done" ? item.file.size : item.sent), 0);
+  const own = items.filter((item) => run?.includes(item.key));
+  const at = own.findIndex((item) => item.status === "uploading") + 1;
+  const bytes = (list: Item[]) => list.reduce((sum, item) => sum + item.file.size, 0);
+  const sentBytes = own.reduce((sum, item) => sum + (item.status === "done" ? item.file.size : item.sent), 0);
 
   const start = async () => {
-    setRunning(true);
+    setRun(waiting.map((item) => item.key));
     abort.current = new AbortController();
     let failed = 0;
     const nowDigital: string[] = [];
@@ -114,10 +117,10 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
           break;
         }
         failed++;
-        patch(item.key, { status: "error", error: (error as Error).message });
+        patch(item.key, { status: "error", sent: 0, error: (error as Error).message });
       }
     }
-    setRunning(false);
+    setRun(null);
     setSwitched((names) => [...new Set([...names, ...nowDigital])]);
     onDone();
     if (failed) toast(`${plural(failed, "file")} didn't upload. Check the message on each and try again.`, "danger");
@@ -136,7 +139,7 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
     <Drawer
       label="Upload files"
       title="Upload files"
-      sub={items.length ? `${plural(items.length, "file")} · ${formatSize(totalBytes) || "0 KB"}` : "Files stay private in your own storage"}
+      sub={items.length ? `${plural(items.length, "file")} · ${formatSize(bytes(items)) || "0 KB"}` : "Files stay private in your own storage"}
       wide
       onClose={close}
       foot={
@@ -162,15 +165,15 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
             </>
           ) : (
             <>
-              <span className="muted tabular">
-                {running ? `${totalBytes ? Math.round((sentBytes / totalBytes) * 100) : 0}% uploaded` : unassigned > 0 && !matching && `Choose a product for ${plural(unassigned, "file")}`}
+              <span className="muted tabular" aria-live="polite">
+                {running ? `${bytes(own) ? Math.round((sentBytes / bytes(own)) * 100) : 0}% uploaded` : unassigned > 0 && !matching && `Choose a product for ${plural(unassigned, "file")}`}
               </span>
               <span className="row">
                 <K as="swell-button" variant="secondary" disabled={running || undefined} onClick={() => picker.current?.click()}>
                   Add more files
                 </K>
-                <K as="swell-button" disabled={running || matching || !waiting.length || unassigned > 0 || undefined} loading={running || undefined} onClick={start}>
-                  {running ? `Uploading ${at || 1} of ${items.length}` : waiting.length ? `Upload ${plural(waiting.length, "file")}` : "Upload"}
+                <K as="swell-button" disabled={(!running && (matching || !waiting.length || unassigned > 0)) || undefined} loading={running || undefined} onClick={start}>
+                  {running ? `Uploading ${at || 1} of ${own.length}` : waiting.length ? `Upload ${plural(waiting.length, "file")}` : "Upload"}
                 </K>
               </span>
             </>
@@ -204,9 +207,9 @@ export default function UploadPanel({ files, product, onClose, onDone }: { files
                   {formatSize(item.file.size) || "Empty file"}
                   {item.status === "done" && " · Uploaded"}
                   {item.status === "uploading" && ` · ${item.file.size ? Math.round((item.sent / item.file.size) * 100) : 0}%`}
-                  {item.status === "ready" && running && " · Waiting"}
+                  {item.status === "ready" && running && (own.includes(item) ? " · Waiting" : " · For the next upload")}
                   {item.status === "ready" && !running && item.by && ` · ${BY[item.by]}`}
-                  {item.status === "ready" && !item.product && !matching && !product && " · Choose its product"}
+                  {item.status === "ready" && !item.product && !matching && !product && !running && " · Choose its product"}
                 </div>
               </div>
               {item.status === "done" ? (
