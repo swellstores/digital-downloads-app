@@ -8,6 +8,7 @@ import { K } from "./kit";
 // A panel over the page, at the right: one record, or one task, without leaving the list. Escape and a press outside
 // close it. The page behind can't be reached while it is open; the focus starts on its close button and goes back to
 // what opened it: a button, or a list's row. If that row has gone, to the one now in its place, else the one before it.
+// The focus shows there only when the panel was closed with the keyboard.
 export function Drawer({
   title,
   sub,
@@ -37,15 +38,22 @@ export function Drawer({
     const page = document.querySelector<HTMLElement>("main")!;
     page.inert = true;
     closeRef.current?.focus();
+    let keyboard = false;
+    const onPress = () => {
+      keyboard = false;
+    };
     const onKey = (event: KeyboardEvent) => {
+      keyboard = true;
       // A list open inside the panel takes Escape for itself
       if (event.key === "Escape" && !event.defaultPrevented) close.current();
     };
+    window.addEventListener("pointerdown", onPress);
     window.addEventListener("keydown", onKey);
     return () => {
+      window.removeEventListener("pointerdown", onPress);
       window.removeEventListener("keydown", onKey);
       page.inert = false;
-      moveFocus(before?.isConnected ? before : rows().slice(0, at + 1).pop());
+      moveFocus(before?.isConnected ? before : rows().slice(0, at + 1).pop(), keyboard);
     };
   }, []);
 

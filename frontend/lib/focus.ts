@@ -1,8 +1,11 @@
 import { flushSync } from "react-dom";
 
-/** Moves the keyboard focus without scrolling, and never out of the dashboard around the app */
-export function moveFocus(to?: Element | null) {
-  if (document.hasFocus()) (to as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+/**
+ * Moves the keyboard focus without scrolling, and never out of the dashboard around the app. `ring` says whether it
+ * shows; without it, the browser decides.
+ */
+export function moveFocus(to?: Element | null, ring?: boolean) {
+  if (document.hasFocus()) (to as HTMLElement | null | undefined)?.focus({ preventScroll: true, focusVisible: ring });
 }
 
 /**
