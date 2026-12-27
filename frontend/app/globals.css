@@ -8,7 +8,7 @@
   color-scheme: light;
   /* A solid fill under the main button's label, where the dashboard has one apart from its accent */
   --fill: var(--swell-dashboard-accent-fill, var(--swell-dashboard-accent));
-  --fill-hover: var(--swell-dashboard-accent-fill-hover, var(--swell-dashboard-accent-strong));
+  --fill-hover: var(--swell-dashboard-accent-fill-hover, color-mix(in srgb, var(--swell-dashboard-accent), #000 10%));
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
