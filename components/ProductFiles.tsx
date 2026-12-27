@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentProps } from "@swell/apps-sdk/components";
 import type { FileRow, ProductOption } from "../frontend/lib/types";
+import { keepFocus } from "../frontend/lib/focus";
 import { uploadFile, type Call } from "../frontend/lib/upload";
 import { Btn, formatSize, LINE, LIST, ManageLink, MUTED, plural, Progress, ROOT, ROW, Tile, useCall, useLoad } from "./lib/ui";
 
@@ -77,6 +78,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
     root.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
     focusNext.current = null;
   });
+  useEffect(() => (root.current ? keepFocus(root.current) : undefined), [id]);
 
   if (!id) return <swell-text>Save the product to add files.</swell-text>;
 
@@ -589,7 +591,8 @@ function EmailBuyers({ productId, fileId, call }: { productId: string; fileId: s
     <div style={{ display: "grid", gap: "12px", ...(open || result ? { flex: "1 1 100%" } : {}) }}>
       {result && <swell-status type={result.type}>{result.text}</swell-status>}
       {!open ? (
-        <div>
+        // The key keeps it apart from the form's last row, whose Send would otherwise take its place and the focus
+        <div key="closed">
           <Btn size="small" variant="secondary" onClick={() => setOpen(true)}>
             Email past buyers…
           </Btn>

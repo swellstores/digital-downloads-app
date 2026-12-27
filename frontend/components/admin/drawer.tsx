@@ -81,11 +81,11 @@ export function Foot({ risky, children }: { risky?: { label: string; ask: string
   const row = useRef<HTMLDivElement>(null);
   const swapped = useRef(false);
 
-  // The buttons change places with the question: the focus stays in the row
+  // The buttons change places with the question, or with the way back once it is done: the focus stays in the row
   useEffect(() => {
     if (swapped.current) row.current?.querySelector<HTMLElement>("swell-button")?.focus();
     swapped.current = true;
-  }, [asking]);
+  }, [asking, !risky]);
 
   return (
     <div className="row spread" ref={row}>

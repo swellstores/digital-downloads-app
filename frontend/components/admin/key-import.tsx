@@ -112,7 +112,7 @@ export default function KeyImport({
       onClose={close}
       foot={
         <div className="row spread">
-          <span className="muted tabular">
+          <span className="muted tabular" aria-live="polite">
             {running && `${number(sent)} of ${number(keys.length)} imported`}
           </span>
           <span className="row">
@@ -125,7 +125,7 @@ export default function KeyImport({
                 <K as="swell-button" variant="secondary" onClick={close}>
                   {running ? "Stop" : "Cancel"}
                 </K>
-                <K as="swell-button" disabled={!product || !keys.length || running || undefined} loading={running || undefined} onClick={start}>
+                <K as="swell-button" disabled={!product || !keys.length || undefined} loading={running || undefined} onClick={start}>
                   {running ? "Importing" : keys.length ? `Import ${plural(keys.length, "key")}` : "Import"}
                 </K>
               </>

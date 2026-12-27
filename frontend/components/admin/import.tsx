@@ -69,7 +69,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
       <span className="track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <span style={{ width: `${percent}%` }} />
       </span>
-      <p className="hint tabular">
+      <p className="hint tabular" tabIndex={-1} aria-live="polite">
         {label}: {number(done)} of {number(total)}. Keep this page open.
       </p>
     </div>
@@ -151,7 +151,7 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
               </div>
             )}
             {run?.done && (
-              <div className="callout ok" role="status">
+              <div className="callout ok" role="status" tabIndex={-1}>
                 <span>
                   Checked {plural(run.checked, "order")}. <span className="strong">{plural(run.granted, "order")}</span> got {run.granted === 1 ? "its" : "their"} downloads.
                 </span>
@@ -334,7 +334,7 @@ function CsvBuyers() {
               </div>
             )}
             {result && (
-              <div className={`callout ${result.stopped ? "danger" : result.failed.length ? "warn" : "ok"}`} role="status">
+              <div className={`callout ${result.stopped ? "danger" : result.failed.length ? "warn" : "ok"}`} role="status" tabIndex={-1}>
                 <span>
                   <span className="strong">
                     {result.stopped ? "Stopped before the end. " : ""}
