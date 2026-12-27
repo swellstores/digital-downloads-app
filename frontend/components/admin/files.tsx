@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import type { FileList, FileRow, ProductOption } from "@/lib/types";
-import { PAGE_SIZE } from "@/lib/types";
-import { FileTile, formatDate, formatSize, Thumb } from "./bits";
+import { FileTile, formatSize, number, Thumb } from "./bits";
+import { DateText } from "./date";
 import FilePanel from "./file-panel";
 import { K } from "./kit";
+import { ListFoot, NoMatch, ProductChip, SearchField, useFilters } from "./list";
 import UploadPanel from "./upload-panel";
 
 const KINDS = [
@@ -33,33 +33,12 @@ export default function Files({
   settingsUrl: string;
   productUrlBase: string;
 }) {
-  const router = useRouter();
-  const params = useSearchParams();
-  const [busy, startTransition] = useTransition();
-  const [search, setSearch] = useState(params.get("search") || "");
+  const { params, busy, search, setSearch, go, clear, refresh } = useFilters("/files");
   const [open, setOpen] = useState<FileRow | "link" | null>(null);
   const [upload, setUpload] = useState<File[] | null>(null);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const productUrl = (id: string) => `${productUrlBase}${id}`;
-
-  const go = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString());
-    if (!("page" in changes)) next.delete("page");
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === "" || (key === "kind" && value === "all")) next.delete(key);
-      else next.set(key, value);
-    }
-    startTransition(() => router.replace(`/files${next.size ? `?${next}` : ""}`, { scroll: false }));
-  };
-  const refresh = () => startTransition(() => router.refresh());
-
-  useEffect(() => {
-    if (search === (params.get("search") || "")) return;
-    const timer = setTimeout(() => go({ search }), 350);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
 
   // Files dropped anywhere on the page
   useEffect(() => {
@@ -97,15 +76,15 @@ export default function Files({
   }, [storageReady]);
 
   const rows = list.files;
-  const filtered = Boolean(params.get("search") || product || kind !== "all");
-  const first = (list.page - 1) * PAGE_SIZE + 1;
+  const searched = params.get("search") || "";
+  const none = !list.counts.all && !searched && !product;
   const startUpload = () => (storageReady ? picker.current?.click() : window.open(settingsUrl, "_blank", "noreferrer"));
 
   return (
     <>
       <input ref={picker} type="file" multiple hidden onChange={(e) => (setUpload([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ""))} />
       {!storageReady && list.counts.all > 0 && (
-        <div className="notice">
+        <div className="callout">
           <span>
             <span className="strong">Uploads need your file storage.</span> Connect a Cloudflare R2, Amazon S3, Backblaze B2 or Wasabi bucket in the app&apos;s settings. Links work without it.
           </span>
@@ -115,132 +94,128 @@ export default function Files({
         </div>
       )}
       <div className="card">
-        <div className="toolbar">
-          <K as="swell-radio" appearance="segmented" aria-label="Kind" value={kind} on={{ change: (e) => go({ kind: e.currentTarget.value }) }}>
-            {KINDS.map((k) => (
-              <K as="swell-radio-option" key={k.value} value={k.value} data-on={k.value === kind}>
-                {k.label} <span className="muted">{list.counts[k.value]}</span>
-              </K>
-            ))}
-          </K>
-          <div className="search">
-            <K as="swell-input" type="search" placeholder="Search files and links" aria-label="Search files and links" value={search} on={{ input: (e) => setSearch(e.currentTarget.value) }} />
-          </div>
-          {product && (
-            <K as="swell-chip" on={{ remove: () => go({ product: null }) }}>
-              {product.name}
-            </K>
-          )}
-          <span className="grow" />
-          <K as="swell-button" variant="secondary" onClick={() => setOpen("link")}>
-            Add link
-          </K>
-          <K as="swell-button" onClick={startUpload}>
-            Upload files
-          </K>
-        </div>
-
-        {!rows.length ? (
-          filtered ? (
-            <div className="empty">
-              <h3>Nothing matches</h3>
-              <p className="muted">Try another search, or look under All.</p>
-            </div>
-          ) : (
-            <div className="empty">
-              <h3>No files or links yet</h3>
-              <p className="muted" style={{ maxWidth: 480 }}>
-                {storageReady
-                  ? "Drop files here, or upload them. Name a file after its product (its name or SKU) and it finds its product by itself."
-                  : "Sell a link to Dropbox, Google Drive, Vimeo or any other site right away. To upload files, connect your own storage first: your files stay private in it."}
-              </p>
-              <div className="row" style={{ marginTop: 8 }}>
-                <K as="swell-button" onClick={storageReady ? startUpload : () => setOpen("link")}>
-                  {storageReady ? "Upload files" : "Add a link"}
+        {!none && (
+          <div className="toolbar">
+            <K as="swell-radio" appearance="segmented" aria-label="Kind" value={kind} on={{ change: (e) => go({ kind: e.currentTarget.value === "all" ? null : e.currentTarget.value }) }}>
+              {KINDS.map((k) => (
+                <K as="swell-radio-option" key={k.value} value={k.value} data-on={k.value === kind}>
+                  {k.label} <span data-count>{number(list.counts[k.value])}</span>
                 </K>
-                {storageReady ? (
+              ))}
+            </K>
+            <SearchField label="Search files and links" value={search} onChange={setSearch} />
+            {product && <ProductChip name={product.name} onRemove={() => go({ product: null })} />}
+            <span className="end">
+              <K as="swell-button" variant="secondary" onClick={() => setOpen("link")}>
+                Add link
+              </K>
+              <K as="swell-button" onClick={startUpload}>
+                Upload files
+              </K>
+            </span>
+          </div>
+        )}
+
+        {rows.length ? (
+          <>
+            <div className={`tbl-wrap${busy ? " busy" : ""}`}>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th className="name">Name</th>
+                    <th className="text hide-m">File</th>
+                    <th className="name hide-s">Product</th>
+                    <th className="hide-m">Version</th>
+                    <th className="num hide-s">Size</th>
+                    <th className="num" title="Downloads in the last 30 days">
+                      Downloads
+                    </th>
+                    <th className="hide-s">Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((file) => {
+                    const productName = file.product?.name ?? "Deleted product";
+                    return (
+                      <tr key={file.id} className="clickable" onClick={() => setOpen(file)}>
+                        <td className="name">
+                          <div className="cell">
+                            <FileTile type={file.type} link={file.kind === "link"} />
+                            <div className="ellipsis">
+                              <button type="button" className="rowlink ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(file))}>
+                                {file.name}
+                              </button>
+                              <span className="at-s ellipsis muted small">{productName}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="text hide-m muted">{file.kind === "file" ? file.filename : file.type}</td>
+                        <td className="name hide-s">
+                          <div className="cell">
+                            <Thumb src={file.product?.image} />
+                            <span className="ellipsis">{productName}</span>
+                            {file.variant && <span className="muted hide-m">Only {file.variant}</span>}
+                          </div>
+                        </td>
+                        <td className="hide-m">{file.version || <span className="muted">–</span>}</td>
+                        <td className="num hide-s">{formatSize(file.size) || <span className="muted">–</span>}</td>
+                        <td className="num">{file.downloads ? number(file.downloads) : <span className="muted">0</span>}</td>
+                        <td className="hide-s muted">
+                          <DateText iso={file.date_updated} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ListFoot list={list} one={kind === "all" ? "file or link" : kind} many={kind === "all" ? "files and links" : undefined} onPage={(page) => go({ page: String(page) })} />
+          </>
+        ) : !none ? (
+          <NoMatch
+            what={kind === "all" ? "files or links" : `${kind}s`}
+            search={searched}
+            all={list.counts.all}
+            onAll={() => go({ kind: null })}
+            onClear={searched || product ? () => clear() : undefined}
+          />
+        ) : (
+          <div className="empty">
+            <h3>No files or links yet</h3>
+            <p>
+              {storageReady
+                ? "Drop files here, or upload them. Name a file after its product (its name or SKU) and it finds its product by itself."
+                : "Sell a link to Dropbox, Google Drive, Vimeo or any other site right away. To upload files, connect your own storage first: your files stay private in it."}
+            </p>
+            <div className="row">
+              {storageReady ? (
+                <>
                   <K as="swell-button" variant="secondary" onClick={() => setOpen("link")}>
                     Add a link
                   </K>
-                ) : (
+                  <K as="swell-button" onClick={startUpload}>
+                    Upload files
+                  </K>
+                </>
+              ) : (
+                <>
                   <a className="btn" href={settingsUrl} target="_blank" rel="noreferrer">
                     Connect storage
                   </a>
-                )}
-              </div>
+                  <K as="swell-button" onClick={() => setOpen("link")}>
+                    Add a link
+                  </K>
+                </>
+              )}
             </div>
-          )
-        ) : (
-          <div className={`tbl-wrap${busy ? " busy" : ""}`}>
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Product</th>
-                  <th>Version</th>
-                  <th className="num">Size</th>
-                  <th className="num" title="Downloads in the last 30 days">
-                    Downloads
-                  </th>
-                  <th>Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((file) => (
-                  <tr key={file.id} className="clickable" onClick={() => setOpen(file)}>
-                    <td>
-                      <div className="file-cell">
-                        <FileTile type={file.type} link={file.kind === "link"} />
-                        <div style={{ minWidth: 0 }}>
-                          <button type="button" className="title rowlink" onClick={(e) => (e.stopPropagation(), setOpen(file))}>
-                            {file.name}
-                          </button>
-                          <div className="muted small ellipsis">{file.kind === "file" ? file.filename : file.type}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="product-cell">
-                        <Thumb src={file.product?.image} />
-                        <span style={{ minWidth: 0 }}>
-                          <span className="ellipsis block">{file.product?.name ?? "Deleted product"}</span>
-                          {file.variant && <span className="muted small">Only {file.variant}</span>}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="nowrap">{file.version || <span className="muted">–</span>}</td>
-                    <td className="num nowrap">{formatSize(file.size) || <span className="muted">–</span>}</td>
-                    <td className="num">{file.downloads ? file.downloads.toLocaleString("en-US") : <span className="muted">0</span>}</td>
-                    <td className="nowrap muted">{formatDate(file.date_updated)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {list.pages > 1 && (
-          <div className="tbl-foot">
-            <span>
-              {first}–{first + rows.length - 1} of {list.count.toLocaleString("en-US")}
-            </span>
-            <span className="row">
-              <K as="swell-button" size="small" variant="secondary" disabled={list.page <= 1 || undefined} onClick={() => go({ page: String(list.page - 1) })}>
-                Previous
-              </K>
-              <K as="swell-button" size="small" variant="secondary" disabled={list.page >= list.pages || undefined} onClick={() => go({ page: String(list.page + 1) })}>
-                Next
-              </K>
-            </span>
           </div>
         )}
       </div>
 
       {dragging && (
         <div className="drop-veil" aria-hidden="true">
-          <div>
-            <div className="strong">Drop files to upload</div>
-            <div className="muted">Each file finds its product by name or SKU</div>
-          </div>
+          <h2>Drop files to upload</h2>
+          <div className="second">Each file finds its product by name or SKU</div>
         </div>
       )}
       {upload && <UploadPanel files={upload} product={product} onClose={() => setUpload(null)} onDone={refresh} />}

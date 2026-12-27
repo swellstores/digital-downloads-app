@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { K } from "./kit";
 
 // A panel over the page, at the right: one record, or one task, without leaving the list. Escape and a press outside
-// close it; the focus starts on its close button and goes back to where it was.
+// close it. The page behind can't be reached while it is open; the focus starts on its close button and goes back to
+// where it was.
 export function Drawer({
   title,
   sub,
@@ -27,18 +30,22 @@ export function Drawer({
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
+    const page = document.querySelector<HTMLElement>("main")!;
+    page.inert = true;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close.current();
+      // A list open inside the panel takes Escape for itself
+      if (event.key === "Escape" && !event.defaultPrevented) close.current();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      page.inert = false;
       before?.focus?.();
     };
   }, []);
 
-  return (
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <aside className={`drawer${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-label={label}>
@@ -47,24 +54,76 @@ export function Drawer({
             <h2>{title}</h2>
             {sub && <div className="muted">{sub}</div>}
           </div>
-          <button ref={closeRef} type="button" className="x" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
+          <CloseButton ref={closeRef} label="Close" onClick={onClose} />
         </div>
         <div className="drawer-body">{children}</div>
         {foot && <div className="drawer-foot">{foot}</div>}
       </aside>
-    </>
+    </>,
+    document.body,
   );
 }
 
-// A label over a control, for the few fields that aren't kit elements (file inputs, read-only values)
+export function CloseButton({ label, onClick, ref }: { label: string; onClick: () => void; ref?: React.Ref<HTMLButtonElement> }) {
+  return (
+    <button ref={ref} type="button" className="x" aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+        <path d="m4 4 8 8M12 4l-8 8" />
+      </svg>
+    </button>
+  );
+}
+
+// A panel's last row: what can't be done lightly at the left, asked about in place before it happens, and the panel's
+// own buttons at the right.
+export function Foot({ risky, children }: { risky?: { label: string; ask: string; busy: boolean; onConfirm: () => Promise<unknown> }; children: ReactNode }) {
+  const [asking, setAsking] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const swapped = useRef(false);
+
+  // The buttons change places with the question: the focus stays in the row
+  useEffect(() => {
+    if (swapped.current) row.current?.querySelector<HTMLElement>("swell-button")?.focus();
+    swapped.current = true;
+  }, [asking]);
+
+  return (
+    <div className="row spread" ref={row}>
+      {risky && asking ? (
+        <>
+          <span role="status">{risky.ask}</span>
+          <span className="row">
+            <K as="swell-button" variant="secondary" onClick={() => setAsking(false)}>
+              Cancel
+            </K>
+            <K as="swell-button" variant="destructive" loading={risky.busy || undefined} onClick={() => risky.onConfirm().then(() => setAsking(false))}>
+              {risky.label}
+            </K>
+          </span>
+        </>
+      ) : (
+        <>
+          <span>
+            {risky && (
+              <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setAsking(true)}>
+                {risky.label}…
+              </K>
+            )}
+          </span>
+          <span className="row">{children}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+// A label over something that isn't a field of its own (a chosen file, a list)
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="field">
-      <div className="section-label">{label}</div>
+    <div>
+      <div className="label">{label}</div>
       {children}
-      {hint && <div className="muted small" style={{ marginTop: 6 }}>{hint}</div>}
+      {hint && <div className="hint">{hint}</div>}
     </div>
   );
 }

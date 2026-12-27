@@ -1,6 +1,6 @@
 export default function Loading() {
   return (
-    <div className="grid import" aria-busy="true" aria-label="Loading">
+    <div className="grid narrow" role="img" aria-busy="true" aria-label="Loading">
       {[0, 1].map((i) => (
         <div key={i} className="card">
           <div className="card-body stack">

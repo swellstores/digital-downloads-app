@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { parseCsv, toCsv } from "@/lib/csv";
 import type { BuyerRow, ImportResult, OrdersBatch, OrdersCount, ProductMatches } from "@/lib/import-types";
 import type { ProductOption } from "@/lib/types";
-import { plural } from "./bits";
+import { number, plural } from "./bits";
 import { K } from "./kit";
 import { ProductPicker } from "./product-picker";
 import { api, useToast } from "./shell";
@@ -65,13 +65,13 @@ function readBuyers(name: string, text: string): Parsed | string {
 function Progress({ done, total, label }: { done: number; total: number; label: string }) {
   const percent = total ? Math.min(Math.round((done / total) * 100), 100) : 0;
   return (
-    <div className="stack" style={{ gap: 6 }} aria-live="polite">
+    <div>
       <span className="track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-        <span className="fill accent" style={{ width: `${percent}%` }} />
+        <span style={{ width: `${percent}%` }} />
       </span>
-      <span className="muted small tabular">
-        {label}: {done.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
-      </span>
+      <p className="hint tabular">
+        {label}: {number(done)} of {number(total)}. Keep this page open.
+      </p>
     </div>
   );
 }
@@ -81,13 +81,12 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
   const toast = useToast();
   const router = useRouter();
   const [email, setEmail] = useState(false);
-  const [run, setRun] = useState<{ checked: number; granted: number; done: boolean } | null>(null);
+  // after: where to go on from when it stopped with an error
+  const [run, setRun] = useState<{ checked: number; granted: number; done: boolean; after?: string | null; error?: string } | null>(null);
   const waiting = Math.max(count.orders - count.with_access, 0);
 
   const start = async () => {
-    let after: string | null = null;
-    let checked = 0;
-    let granted = 0;
+    let { after = null, checked, granted } = run ?? { checked: 0, granted: 0 };
     setRun({ checked, granted, done: false });
     try {
       do {
@@ -100,8 +99,7 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
       toast(granted ? `${plural(granted, "order")} now ${granted === 1 ? "has its" : "have their"} downloads.` : "Every order already had its downloads.");
       router.refresh();
     } catch (error) {
-      toast((error as Error).message, "danger");
-      setRun((r) => (r ? { ...r, done: true } : r));
+      setRun({ checked, granted, done: false, after, error: (error as Error).message });
     }
   };
 
@@ -138,9 +136,22 @@ function MigratedOrders({ count }: { count: OrdersCount }) {
                 </div>
               </>
             )}
-            {run && !run.done && <Progress done={run.checked} total={count.orders} label="Orders checked" />}
+            {run && !run.done && !run.error && <Progress done={run.checked} total={count.orders} label="Orders checked" />}
+            {run?.error && (
+              <div className="callout danger" role="alert">
+                <span>
+                  <span className="strong">
+                    Stopped after {number(run.checked)} of {plural(count.orders, "order")}.
+                  </span>{" "}
+                  {run.error}
+                </span>
+                <button type="button" className="btn" onClick={start}>
+                  Continue
+                </button>
+              </div>
+            )}
             {run?.done && (
-              <div className="notice ok" role="status">
+              <div className="callout ok" role="status">
                 <span>
                   Checked {plural(run.checked, "order")}. <span className="strong">{plural(run.granted, "order")}</span> got {run.granted === 1 ? "its" : "their"} downloads.
                 </span>
@@ -162,7 +173,8 @@ function CsvBuyers() {
   const [matches, setMatches] = useState<Record<string, ProductOption | null> | null>(null);
   const [email, setEmail] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  // stopped: the error that ended the run before its last row
+  const [result, setResult] = useState<(ImportResult & { stopped?: string }) | null>(null);
 
   const choose = async (picked: File | undefined) => {
     if (!picked) return;
@@ -191,6 +203,7 @@ function CsvBuyers() {
   const start = async () => {
     const rows: BuyerRow[] = ready.map((row) => ({ line: row.line, email: row.email, name: row.name, product_id: matches![row.product]!.id, date: row.date || null, key: row.key || null }));
     const total: ImportResult = { added: 0, kept: 0, failed: [] };
+    setResult(null);
     setProgress(0);
     try {
       for (let i = 0; i < rows.length; i += BATCH) {
@@ -203,8 +216,7 @@ function CsvBuyers() {
       setResult(total);
       toast(`${plural(total.added, "buyer")} imported.`);
     } catch (error) {
-      toast((error as Error).message, "danger");
-      setResult(total);
+      setResult({ ...total, stopped: (error as Error).message });
     } finally {
       setProgress(null);
     }
@@ -234,7 +246,7 @@ function CsvBuyers() {
               Each buyer gets a paid order in your store&apos;s history and the downloads of the product they bought. No one is charged, and no order emails go out. Importing
               the same file twice adds nothing.
             </p>
-            <dl className="facts wide">
+            <dl className="facts columns">
               <dt>email</dt>
               <dd>The buyer&apos;s email address</dd>
               <dt>product</dt>
@@ -263,7 +275,7 @@ function CsvBuyers() {
           </>
         )}
         {problem && (
-          <div className="notice danger" role="alert">
+          <div className="callout danger" role="alert">
             <span>{problem}</span>
           </div>
         )}
@@ -282,22 +294,25 @@ function CsvBuyers() {
             </div>
             {!matches && !problem && <span className="sk" style={{ height: 64 }} />}
             {matches && (
-              <div className="tbl-wrap bordered">
+              <div className="card" inert={progress !== null}>
                 <table className="tbl">
                   <thead>
                     <tr>
-                      <th>Product in your file</th>
-                      <th className="num">Buyers</th>
-                      <th style={{ width: "46%" }}>Product in your store</th>
+                      <th className="half">Product in your file</th>
+                      <th className="num hide-s">Buyers</th>
+                      <th className="half">Product in your store</th>
                     </tr>
                   </thead>
                   <tbody>
                     {texts.map(([text, count]) => (
                       <tr key={text}>
-                        <td className="strong">{text}</td>
-                        <td className="num">{count.toLocaleString("en-US")}</td>
-                        <td>
-                          <ProductPicker compact value={matches[text] ?? null} onChange={(product) => setMatches({ ...matches, [text]: product })} label={`Product for ${text}`} />
+                        <td className="half">
+                          {text}
+                          <span className="at-s muted small">{plural(count, "buyer")}</span>
+                        </td>
+                        <td className="num hide-s">{number(count)}</td>
+                        <td className="half">
+                          <ProductPicker compact value={matches[text] ?? null} onChange={(product) => (setMatches({ ...matches, [text]: product }), setResult(null))} label={`Product for ${text}`} />
                         </td>
                       </tr>
                     ))}
@@ -306,7 +321,7 @@ function CsvBuyers() {
               </div>
             )}
             {matches && (file.skipped.length > 0 || ready.length < file.rows.length) && (
-              <div className="notice warn">
+              <div className="callout warn">
                 <span>
                   {ready.length < file.rows.length && `${plural(file.rows.length - ready.length, "buyer")} won't be imported until their product is chosen above. `}
                   {file.skipped.length > 0 && (
@@ -318,7 +333,25 @@ function CsvBuyers() {
                 </span>
               </div>
             )}
-            {matches && !result && progress === null && (
+            {result && (
+              <div className={`callout ${result.stopped ? "danger" : result.failed.length ? "warn" : "ok"}`} role="status">
+                <span>
+                  <span className="strong">
+                    {result.stopped ? "Stopped before the end. " : ""}
+                    {plural(result.added, "buyer")} imported.
+                  </span>
+                  {result.kept > 0 && ` ${plural(result.kept, "buyer")} ${result.kept === 1 ? "was" : "were"} already here.`}
+                  {result.failed.length > 0 && ` ${plural(result.failed.length, "row")} couldn't be imported.`}
+                  {result.stopped && ` ${result.stopped} Importing again skips the buyers already here.`}
+                </span>
+                {result.failed.length > 0 && (
+                  <button type="button" className="btn" onClick={() => download("not-imported.csv", toCsv([["line", "reason"], ...result.failed.map((f) => [f.line, f.reason])]))}>
+                    Download the list
+                  </button>
+                )}
+              </div>
+            )}
+            {matches && (!result || result.stopped) && progress === null && (
               <>
                 <K
                   as="swell-checkbox"
@@ -335,20 +368,6 @@ function CsvBuyers() {
               </>
             )}
             {progress !== null && <Progress done={progress} total={ready.length} label="Buyers imported" />}
-            {result && (
-              <div className={`notice ${result.failed.length ? "warn" : "ok"}`} role="status">
-                <span>
-                  <span className="strong">{plural(result.added, "buyer")} imported.</span>
-                  {result.kept > 0 && ` ${plural(result.kept, "buyer")} ${result.kept === 1 ? "was" : "were"} already here.`}
-                  {result.failed.length > 0 && ` ${plural(result.failed.length, "row")} couldn't be imported.`}
-                </span>
-                {result.failed.length > 0 && (
-                  <button type="button" className="btn" onClick={() => download("not-imported.csv", toCsv([["line", "reason"], ...result.failed.map((f) => [f.line, f.reason])]))}>
-                    Download the list
-                  </button>
-                )}
-              </div>
-            )}
           </>
         )}
       </div>
@@ -358,7 +377,7 @@ function CsvBuyers() {
 
 export default function Import({ count }: { count: OrdersCount }) {
   return (
-    <div className="grid import">
+    <div className="grid narrow">
       <CsvBuyers />
       <MigratedOrders count={count} />
     </div>

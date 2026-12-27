@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ZoneContext } from "./date";
 
 type Toast = { message: string; tone?: "danger" };
 const ToastContext = createContext<(message: string, tone?: "danger") => void>(() => {});
@@ -32,10 +33,11 @@ export function Tab({ href, label }: { href: string; label: string }) {
   );
 }
 
-// The frame every page sits in: the title, the tabs, and short messages after an action. It also follows the
-// dashboard's light or dark theme while the page is open.
+// The frame every page sits in: the title, the tabs, and short messages after an action. It also learns the store's
+// time zone from the dashboard, which tells it along with the theme (public/dashboard-theme.js).
 export function Shell({ keysTab, children }: { keysTab: ReactNode; children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
+  const [zone, setZone] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = useCallback((message: string, tone?: "danger") => {
     if (timer.current) clearTimeout(timer.current);
@@ -47,9 +49,7 @@ export function Shell({ keysTab, children }: { keysTab: ReactNode; children: Rea
     if (window.parent === window) return;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || event.data?.type !== "swell:theme") return;
-      const scheme = event.data.scheme === "dark" ? "dark" : "light";
-      document.documentElement.dataset.theme = scheme;
-      (window as { SwellUI?: { setTheme?: (theme: string) => void } }).SwellUI?.setTheme?.(scheme);
+      setZone(event.data.time_zone ?? "");
     };
     window.addEventListener("message", onMessage);
     window.parent.postMessage({ type: "swell:theme:get" }, "*");
@@ -58,24 +58,26 @@ export function Shell({ keysTab, children }: { keysTab: ReactNode; children: Rea
 
   return (
     <ToastContext.Provider value={show}>
-      <main className="page">
-        <div className="page-head">
+      <ZoneContext.Provider value={zone}>
+        <main className="page">
           <h1>Digital downloads</h1>
+          <nav className="tabs" aria-label="Digital downloads">
+            <Tab href="/" label="Overview" />
+            <Tab href="/files" label="Files" />
+            <Tab href="/buyers" label="Buyers" />
+            {keysTab}
+            <Tab href="/import" label="Import" />
+          </nav>
+          {children}
+        </main>
+        <div role="status">
+          {toast && (
+            <div className={`toast${toast.tone ? ` ${toast.tone}` : ""}`} role={toast.tone && "alert"}>
+              {toast.message}
+            </div>
+          )}
         </div>
-        <nav className="tabs" aria-label="Digital Downloads">
-          <Tab href="/" label="Overview" />
-          <Tab href="/files" label="Files" />
-          <Tab href="/buyers" label="Buyers" />
-          {keysTab}
-          <Tab href="/import" label="Import" />
-        </nav>
-        {children}
-      </main>
-      {toast && (
-        <div className={`toast${toast.tone ? ` ${toast.tone}` : ""}`} role={toast.tone ? "alert" : "status"} aria-live={toast.tone ? "assertive" : "polite"}>
-          {toast.message}
-        </div>
-      )}
+      </ZoneContext.Provider>
     </ToastContext.Provider>
   );
 }

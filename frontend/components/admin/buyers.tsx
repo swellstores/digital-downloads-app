@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import type { BuyerList, BuyerRow, BuyerStatus, DownloadList } from "@/lib/buyer-types";
-import { PAGE_SIZE } from "@/lib/types";
-import { AccessBadge, Badge, Email, formatDate, formatDateTime } from "./bits";
-import BuyerPanel from "./buyer-panel";
-import { K } from "./kit";
-import "./buyers.css";
 import { PLACES } from "@/lib/labels";
+import { AccessBadge, Badge, Email, number } from "./bits";
+import BuyerPanel from "./buyer-panel";
+import { DateText } from "./date";
+import { K } from "./kit";
+import { ListFoot, NoMatch, ProductChip, SearchField, useFilters } from "./list";
 
 const STATUSES: { value: BuyerStatus; label: string }[] = [
   { value: "active", label: "Active" },
@@ -17,7 +16,6 @@ const STATUSES: { value: BuyerStatus; label: string }[] = [
   { value: "revoked", label: "Revoked" },
   { value: "all", label: "All" },
 ];
-
 
 // Who bought what, and whether they can still download it: one row per purchase, opened in a panel to manage its
 // access. The other view is the download log. The filters live in the page address and the server sends the
@@ -35,38 +33,10 @@ export default function Buyers({
   product?: string | null;
   orderUrlBase: string;
 }) {
-  const router = useRouter();
-  const params = useSearchParams();
-  const [busy, startTransition] = useTransition();
-  const [search, setSearch] = useState(params.get("search") || "");
+  const { params, busy, search, setSearch, go, clear, refresh } = useFilters("/buyers");
   const [open, setOpen] = useState<BuyerRow | null>(null);
   const view = log ? "log" : "access";
-
-  const go = (changes: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString());
-    if (!("page" in changes)) next.delete("page");
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === "" || (key === "status" && value === "active")) next.delete(key);
-      else next.set(key, value);
-    }
-    startTransition(() => router.replace(`/buyers${next.size ? `?${next}` : ""}`, { scroll: false }));
-  };
-  // Each view starts clean: the other's filters mean nothing to it
-  const show = (next: string) => startTransition(() => router.replace(next === "log" ? "/buyers?view=log" : "/buyers", { scroll: false }));
-  const refresh = () => startTransition(() => router.refresh());
-
-  useEffect(() => {
-    if (search === (params.get("search") || "")) return;
-    const timer = setTimeout(() => go({ search }), 350);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
-
-  const list = access ?? log!;
-  const shown = access ? access.buyers.length : log!.downloads.length;
-  const searched = Boolean(params.get("search") || product);
-  const first = (list.page - 1) * PAGE_SIZE + 1;
-  const hint = access ? "Email address or order number" : "Order number";
+  const searched = params.get("search") || "";
   const order = (id: string, number: string | null) => (
     <a className="linklike" href={`${orderUrlBase}${id}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
       {number ? `#${number}` : "Order"}
@@ -77,155 +47,163 @@ export default function Buyers({
     <>
       <div className="card">
         <div className="toolbar">
-          <K as="swell-radio" appearance="segmented" aria-label="View" value={view} on={{ change: (e) => show(e.currentTarget.value) }}>
-            <K as="swell-radio-option" value="access" data-on={view === "access"}>
-              Access
-            </K>
-            <K as="swell-radio-option" value="log" data-on={view === "log"}>
-              Download log
-            </K>
-          </K>
           {access && (
-            <K as="swell-radio" appearance="segmented" aria-label="Access" value={status} on={{ change: (e) => go({ status: e.currentTarget.value }) }}>
+            <K as="swell-radio" appearance="segmented" aria-label="Access" value={status} on={{ change: (e) => go({ status: e.currentTarget.value === "active" ? null : e.currentTarget.value }) }}>
               {STATUSES.map((s) => (
                 <K as="swell-radio-option" key={s.value} value={s.value} data-on={s.value === status}>
-                  {s.label} <span className="muted">{access.counts[s.value]}</span>
+                  {s.label} <span data-count>{number(access.counts[s.value])}</span>
                 </K>
               ))}
             </K>
           )}
-          <div className="search">
-            <K as="swell-input" type="search" placeholder={hint} aria-label={hint} value={search} on={{ input: (e) => setSearch(e.currentTarget.value) }} />
-          </div>
-          {product && (
-            <K as="swell-chip" on={{ remove: () => go({ product: null }) }}>
-              {product}
+          <SearchField label={access ? "Email address or order number" : "Order number"} value={search} onChange={setSearch} />
+          {product && <ProductChip name={product} onRemove={() => go({ product: null })} />}
+          <span className="end">
+            {/* Each view starts clean: the other's filters mean nothing to it */}
+            <K as="swell-radio" appearance="segmented" aria-label="View" value={view} on={{ change: (e) => clear(e.currentTarget.value === "log" ? "view=log" : "") }}>
+              <K as="swell-radio-option" value="access" data-on={view === "access"}>
+                Access
+              </K>
+              <K as="swell-radio-option" value="log" data-on={view === "log"}>
+                Download log
+              </K>
             </K>
-          )}
+          </span>
         </div>
 
-        {shown ? (
-          <div className={`tbl-wrap${busy ? " busy" : ""}`}>
-            {access ? (
-              <table className="tbl">
+        {access && access.buyers.length > 0 && (
+          <>
+            <div className={`tbl-wrap${busy ? " busy" : ""}`}>
+              <table className="tbl even">
                 <thead>
                   <tr>
-                    <th>Buyer</th>
-                    <th>Order</th>
-                    <th>Product</th>
+                    <th className="name">Buyer</th>
+                    <th className="text hide-m">Email</th>
+                    <th className="hide-s">Order</th>
+                    <th className="name hide-s">Product</th>
                     <th>Access</th>
-                    <th className="num">Downloads</th>
-                    <th>Access ends</th>
-                    <th>Last download</th>
+                    <th className="num hide-s">Downloads</th>
+                    <th className="hide-m">Access ends</th>
+                    <th className="hide-m">Last download</th>
                   </tr>
                 </thead>
                 <tbody>
                   {access.buyers.map((row) => (
                     <tr key={row.id} className="clickable" onClick={() => setOpen(row)}>
-                      <td>
-                        <div className="buyer-cell">
-                          <div className="buyer-name">
-                            <button type="button" className="rowlink" onClick={(e) => (e.stopPropagation(), setOpen(row))}>
-                              {row.name ?? (row.email ? <Email value={row.email} /> : "Unknown buyer")}
-                            </button>
-                            {row.guest && <Badge>Guest</Badge>}
-                          </div>
-                          {row.name && row.email && (
-                            <div className="muted small ellipsis">
-                              <Email value={row.email} />
-                            </div>
-                          )}
+                      <td className="name">
+                        <div className="cell">
+                          <button type="button" className="rowlink ellipsis" onClick={(e) => (e.stopPropagation(), setOpen(row))}>
+                            {row.name ?? (row.email ? <Email value={row.email} /> : "Unknown buyer")}
+                          </button>
+                          {row.guest && <Badge>Guest</Badge>}
                         </div>
+                        <div className="at-m ellipsis muted small">{row.name && <Email value={row.email} />}</div>
+                        <div className="at-s ellipsis muted small">{row.product}</div>
                       </td>
-                      <td className="nowrap">{order(row.order_id, row.order_number)}</td>
-                      <td>
-                        <div className="buyer-cell">
-                          <span className="ellipsis block">{row.product}</span>
-                          {row.variant && <span className="muted small">Only {row.variant}</span>}
+                      <td className="text hide-m muted">
+                        <Email value={row.email} />
+                      </td>
+                      <td className="hide-s">{order(row.order_id, row.order_number)}</td>
+                      <td className="name hide-s">
+                        <div className="cell">
+                          <span className="ellipsis">{row.product}</span>
+                          {row.variant && <span className="muted hide-m">Only {row.variant}</span>}
                         </div>
                       </td>
                       <td>
                         <AccessBadge status={row.status} />
                       </td>
-                      <td className="num">{row.downloads ? row.downloads.toLocaleString("en-US") : <span className="muted">0</span>}</td>
-                      <td className="nowrap">{row.expires ? formatDate(row.expires) : <span className="muted">{row.subscription ? "With the subscription" : "Never"}</span>}</td>
-                      <td className="nowrap muted">{formatDate(row.last_download) || "–"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <table className="tbl">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>File</th>
-                    <th>Order</th>
-                    <th>From</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {log!.downloads.map((row) => (
-                    <tr key={row.id}>
-                      <td className="nowrap">{formatDateTime(row.date)}</td>
-                      <td>{row.file}</td>
-                      <td className="nowrap">{order(row.order_id, row.order_number)}</td>
-                      <td>
-                        <span className="row">
-                          {PLACES[row.place ?? ""] ?? <span className="muted">–</span>}
-                          {row.retry && (
-                            <span title="Downloaded again within 30 minutes, so it didn't count against the limit">
-                              <Badge>Retry</Badge>
-                            </span>
-                          )}
-                        </span>
+                      <td className="num hide-s">{row.downloads ? number(row.downloads) : <span className="muted">0</span>}</td>
+                      <td className="hide-m">{row.expires ? <DateText iso={row.expires} /> : <span className="muted">{row.subscription ? "With the subscription" : "Never"}</span>}</td>
+                      <td className="hide-m muted">
+                        <DateText iso={row.last_download} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            )}
-          </div>
-        ) : searched || (access && access.counts.all > 0) ? (
-          <div className="empty">
-            <h3>Nothing matches</h3>
-            <p className="muted">{access ? "Try another search, or look under All." : "Search the log by order number."}</p>
-          </div>
-        ) : access ? (
-          <div className="empty">
-            <h3>No buyers yet</h3>
-            <p className="muted" style={{ maxWidth: 480 }}>
-              Buyers appear here after an order with a digital product is paid.
-            </p>
-            <div className="row" style={{ marginTop: 8 }}>
+            </div>
+            <ListFoot list={access} one="purchase" onPage={(page) => go({ page: String(page) })} />
+          </>
+        )}
+
+        {log && log.downloads.length > 0 && (
+          <>
+            <div className={`tbl-wrap${busy ? " busy" : ""}`}>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th className="name">File</th>
+                    <th>Order</th>
+                    <th className="hide-s">From</th>
+                    <th className="hide-s">When</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {log.downloads.map((row) => {
+                    const from = (
+                      <span className="cell">
+                        {PLACES[row.place ?? ""] ?? <span className="muted">–</span>}
+                        {row.retry && (
+                          <span title="Downloaded again within 30 minutes, so it didn't count against the limit">
+                            <Badge>Retry</Badge>
+                          </span>
+                        )}
+                      </span>
+                    );
+                    const when = <DateText iso={row.date} time />;
+                    return (
+                      <tr key={row.id}>
+                        <td className="name">
+                          {row.file}
+                          <div className="at-s muted small">{when}</div>
+                          <div className="at-s muted small">{from}</div>
+                        </td>
+                        <td>{order(row.order_id, row.order_number)}</td>
+                        <td className="hide-s">{from}</td>
+                        <td className="hide-s muted">{when}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ListFoot list={log} one="download" onPage={(page) => go({ page: String(page) })} />
+          </>
+        )}
+
+        {log && !log.downloads.length && (searched ? <NoMatch what="downloads" search={searched} onClear={() => clear("view=log")} /> : <EmptyLog />)}
+        {access &&
+          !access.buyers.length &&
+          (searched || product || access.counts.all > 0 ? (
+            <NoMatch
+              what={status === "all" ? "buyers" : `${status} buyers`}
+              search={searched}
+              all={access.counts.all}
+              onAll={() => go({ status: "all" })}
+              onClear={searched || product ? () => clear() : undefined}
+            />
+          ) : (
+            <div className="empty">
+              <h3>No buyers yet</h3>
+              <p>Buyers appear here after an order with a digital product is paid.</p>
               <Link className="btn" href="/files">
                 Add files
               </Link>
             </div>
-          </div>
-        ) : (
-          <div className="empty">
-            <h3>No downloads yet</h3>
-          </div>
-        )}
-        {list.pages > 1 && (
-          <div className="tbl-foot">
-            <span>
-              {first}–{first + shown - 1} of {list.count.toLocaleString("en-US")}
-            </span>
-            <span className="row">
-              <K as="swell-button" size="small" variant="secondary" disabled={list.page <= 1 || undefined} onClick={() => go({ page: String(list.page - 1) })}>
-                Previous
-              </K>
-              <K as="swell-button" size="small" variant="secondary" disabled={list.page >= list.pages || undefined} onClick={() => go({ page: String(list.page + 1) })}>
-                Next
-              </K>
-            </span>
-          </div>
-        )}
+          ))}
       </div>
 
       {open && <BuyerPanel key={open.id} row={open} orderUrl={`${orderUrlBase}${open.order_id}`} onClose={() => setOpen(null)} onChanged={refresh} />}
     </>
+  );
+}
+
+function EmptyLog() {
+  return (
+    <div className="empty">
+      <h3>No downloads yet</h3>
+      <p>Every time a buyer downloads a file or opens a link, it shows here.</p>
+    </div>
   );
 }

@@ -35,24 +35,10 @@ export function KeyBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-// Dates are formatted in UTC with a fixed locale, so the server's HTML and the browser's agree
-const DAY = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-const MINUTE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-
-export function formatDate(iso?: string | null) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : DAY.format(date);
-}
-
-export function formatDateTime(iso?: string | null) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : `${MINUTE.format(date)} UTC`;
-}
+export const number = (value: number) => value.toLocaleString("en-US");
 
 export function plural(count: number, one: string, many = `${one}s`) {
-  return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+  return `${number(count)} ${count === 1 ? one : many}`;
 }
 
 const UNITS = ["KB", "MB", "GB", "TB"];
@@ -79,9 +65,9 @@ export function fileType(name?: string | null) {
 // A small tile naming a file's type, or a link glyph: what kind of thing a row is, at a glance
 export function FileTile({ type, link }: { type?: string; link?: boolean }) {
   return (
-    <span className={`tile${link ? " link" : ""}`} aria-hidden="true">
+    <span className="tile" aria-hidden="true">
       {link ? (
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M6.8 9.2a3 3 0 0 0 4.2 0l2.2-2.2a3 3 0 0 0-4.2-4.2l-.7.7" />
           <path d="M9.2 6.8a3 3 0 0 0-4.2 0L2.8 9a3 3 0 0 0 4.2 4.2l.7-.7" />
         </svg>
@@ -94,6 +80,19 @@ export function FileTile({ type, link }: { type?: string; link?: boolean }) {
 
 export function Thumb({ src }: { src?: string | null }) {
   return src ? <img className="thumb" src={src} alt="" loading="lazy" /> : <span className="thumb" aria-hidden="true" />;
+}
+
+// A step that is done, or still to do
+export function CheckDot({ done, label }: { done: boolean; label?: string }) {
+  return (
+    <span className={`check-dot${done ? " done" : ""}`} role="img" aria-label={label ?? (done ? "Done" : "To do")}>
+      {done && (
+        <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 6.5 5 9l4.5-5.5" />
+        </svg>
+      )}
+    </span>
+  );
 }
 
 // An email address, split at the @: Cloudflare rewrites whole addresses it finds in a page's HTML, which React then
@@ -115,7 +114,7 @@ export function NotConnected() {
   return (
     <div className="card empty">
       <h3>Open Digital Downloads from your Swell dashboard</h3>
-      <p className="muted">This page shows your store&apos;s files and buyers, so it only works for a signed-in store user. Go to Products › Digital downloads.</p>
+      <p>This page shows your store&apos;s files and buyers, so it only works for a signed-in store user. Go to Products › Digital downloads.</p>
     </div>
   );
 }

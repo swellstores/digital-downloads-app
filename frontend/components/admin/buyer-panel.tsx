@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import type { BuyerDetail, BuyerRow } from "@/lib/buyer-types";
-import { AccessBadge, Badge, Email, formatDate, KeyBadge, plural } from "./bits";
-import { Drawer } from "./drawer";
+import { AccessBadge, Badge, Email, KeyBadge, plural } from "./bits";
+import { DateText } from "./date";
+import { Drawer, Foot } from "./drawer";
 import { K } from "./kit";
 import { api, useToast } from "./shell";
 
@@ -15,21 +16,19 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
   const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState("");
   const [days, setDays] = useState("30");
-  const [revoking, setRevoking] = useState(false);
   const [emailLink, setEmailLink] = useState(true);
   const row = detail?.row ?? listed;
   const revoked = row.status === "revoked";
 
-  useEffect(() => {
-    let current = true;
+  const load = () => {
+    setFailed("");
     api<{ buyer: BuyerDetail }>(`/buyers/${listed.id}`).then(
-      (d) => current && setDetail(d.buyer),
-      (error) => current && setFailed((error as Error).message),
+      (d) => setDetail(d.buyer),
+      (error) => setFailed((error as Error).message),
     );
-    return () => {
-      current = false;
-    };
-  }, [listed.id]);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(load, [listed.id]);
 
   // `key` names the button that shows it is working
   const run = async (key: string, body: Record<string, unknown>) => {
@@ -43,7 +42,6 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
       toast((error as Error).message, "danger");
     } finally {
       setBusy("");
-      setRevoking(false);
     }
   };
 
@@ -65,34 +63,27 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
       }
       onClose={onClose}
       foot={
-        revoking && !revoked ? (
-          // The confirmation takes the whole row, so nothing wraps
-          <>
-            <K as="swell-button" variant="destructive" loading={busy === "revoke" || undefined} onClick={() => run("revoke", { action: "revoke_access" })}>
-              Revoke access
-            </K>
-            <K as="swell-button" variant="secondary" onClick={() => setRevoking(false)}>
-              Cancel
-            </K>
-            <span className="muted small grow">The buyer loses the downloads and license keys at once.</span>
-          </>
-        ) : (
-        <>
-          <K as="swell-button" variant="secondary" onClick={onClose}>
-            Close
-          </K>
-          <span className="grow" />
-          {revoked ? (
+        <Foot
+          risky={
+            revoked
+              ? undefined
+              : {
+                  label: "Revoke access",
+                  ask: "The buyer loses the downloads and license keys at once.",
+                  busy: busy === "revoke",
+                  onConfirm: () => run("revoke", { action: "revoke_access" }),
+                }
+          }
+        >
+          {revoked && (
             <K as="swell-button" variant="secondary" loading={busy === "restore" || undefined} onClick={() => run("restore", { action: "restore_access" })}>
               Restore access
             </K>
-          ) : (
-            <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setRevoking(true)}>
-              Revoke access…
-            </K>
           )}
-        </>
-        )
+          <K as="swell-button" variant="secondary" onClick={onClose}>
+            Close
+          </K>
+        </Foot>
       }
     >
       <dl className="facts">
@@ -112,31 +103,37 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
           <AccessBadge status={row.status} />
         </dd>
         <dt>Access ends</dt>
-        <dd>{row.expires ? formatDate(row.expires) : row.subscription ? "With the subscription" : "Never"}</dd>
+        <dd>{row.expires ? <DateText iso={row.expires} /> : row.subscription ? "With the subscription" : "Never"}</dd>
         <dt>Last download</dt>
-        <dd>{formatDate(row.last_download) || "–"}</dd>
+        <dd>
+          <DateText iso={row.last_download} />
+        </dd>
         <dt>Email sent</dt>
-        <dd>{detail ? formatDate(detail.notified) || "–" : ""}</dd>
+        <dd>{detail || failed ? <DateText iso={detail?.notified} /> : <span className="sk" style={{ width: 80, height: 19 }} />}</dd>
       </dl>
 
       <div>
-        <div className="section-label">Files</div>
-        {!detail ? (
-          failed ? (
-            <p className="muted">{failed}</p>
-          ) : (
-            <span className="sk" style={{ height: 43 }} aria-label="Loading files" />
-          )
+        <h3 className="label">Files</h3>
+        {failed ? (
+          <p role="alert">
+            <span className="error-text">{failed}</span>{" "}
+            <button type="button" className="linklike" onClick={load}>
+              Try again
+            </button>
+          </p>
+        ) : !detail ? (
+          <span className="sk" style={{ height: 46 }} role="img" aria-label="Loading files" />
         ) : detail.files.length ? (
-          <ul className="buyer-list">
+          <ul className="items">
             {detail.files.map((file) => (
               <li key={file.id}>
                 <span className="grow ellipsis">{file.name}</span>
-                <span className="muted small meta">{file.left === null ? `${plural(file.used, "download")}, no limit` : `${file.used} used, ${file.left} left`}</span>
+                <span className="muted tabular">{file.left === null ? `${plural(file.used, "download")}, no limit` : `${file.used} used, ${file.left} left`}</span>
                 <K
                   as="swell-button"
                   size="small"
                   variant="secondary"
+                  aria-label={`Reset the downloads of ${file.name}`}
                   disabled={!file.used || undefined}
                   loading={busy === `file ${file.id}` || undefined}
                   onClick={() => run(`file ${file.id}`, { action: "reset_file", file_id: file.id })}
@@ -153,35 +150,43 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
 
       {detail && detail.keys.length > 0 && (
         <div>
-          <div className="section-label">License keys</div>
-          <ul className="buyer-list">
+          <h3 className="label">License keys</h3>
+          <ul className="items">
             {detail.keys.map((key) => (
-              <li key={key.key} className="buyer-key">
-                <div className="row">
-                  <code className="buyer-mono">{key.key}</code>
-                  {key.status !== "active" && <KeyBadge status={key.status} />}
-                  <span className="muted small meta">
-                    {key.limit ? `${key.devices.length} of ${plural(key.limit, "device")}` : plural(key.devices.length, "device")}
-                    {key.expires && key.status === "active" && ` · until ${formatDate(key.expires)}`}
-                  </span>
-                </div>
-                {key.devices.map((device) => (
-                  <div key={device.id} className="buyer-device">
-                    <span className="grow ellipsis">
-                      {device.name && `${device.name} · `}
-                      {device.id}
-                    </span>
-                    <K
-                      as="swell-button"
-                      size="small"
-                      variant="secondary"
-                      loading={busy === `device ${key.key} ${device.id}` || undefined}
-                      onClick={() => run(`device ${key.key} ${device.id}`, { action: "remove_device", key: key.key, device: device.id })}
-                    >
-                      Remove
-                    </K>
-                  </div>
-                ))}
+              <li key={key.key} className="wrap">
+                <code className="mono">{key.key}</code>
+                {key.status !== "active" && <KeyBadge status={key.status} />}
+                <span className="muted tabular">
+                  {key.limit ? `${key.devices.length} of ${plural(key.limit, "device")}` : plural(key.devices.length, "device")}
+                  {key.expires && key.status === "active" && (
+                    <>
+                      {" · until "}
+                      <DateText iso={key.expires} />
+                    </>
+                  )}
+                </span>
+                {key.devices.length > 0 && (
+                  <ul className="items">
+                    {key.devices.map((device) => (
+                      <li key={device.id}>
+                        <span className="grow ellipsis second">
+                          {device.name && `${device.name} · `}
+                          {device.id}
+                        </span>
+                        <K
+                          as="swell-button"
+                          size="small"
+                          variant="secondary"
+                          aria-label={`Remove ${device.name || device.id}`}
+                          loading={busy === `device ${key.key} ${device.id}` || undefined}
+                          onClick={() => run(`device ${key.key} ${device.id}`, { action: "remove_device", key: key.key, device: device.id })}
+                        >
+                          Remove
+                        </K>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
@@ -190,8 +195,8 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
 
       <div className="stack">
         <div>
-          <div className="section-label">Actions</div>
-          <p className="muted small">These cover every digital product in the order, like the order&apos;s own Actions menu.</p>
+          <h3 className="label">The whole order</h3>
+          <p className="muted">These cover every digital product in the order, like the order&apos;s own Actions menu.</p>
         </div>
         <div className="row">
           <K as="swell-button" variant="secondary" disabled={revoked || undefined} loading={busy === "email" || undefined} onClick={() => run("email", { action: "resend_email" })}>
@@ -204,15 +209,18 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
         {row.expires && (
           <div className="row">
             <span>Extend access by</span>
-            <K as="swell-input" type="number" size="small" min={1} max={3650} className="buyer-days" aria-label="Days to add" value={days} on={{ input: (e) => setDays(e.currentTarget.value) }} />
+            <K as="swell-input" type="number" size="small" min={1} max={3650} style={{ width: 72 }} aria-label="Days to add" value={days} on={{ input: (e) => setDays(e.currentTarget.value) }} />
             <span>days</span>
             <K as="swell-button" size="small" variant="secondary" loading={busy === "extend" || undefined} onClick={() => run("extend", { action: "extend_access", days: Number(days) })}>
               Extend
             </K>
           </div>
         )}
-        <div className="callout">
-          <div className="strong">Replace downloads link</div>
+      </div>
+
+      <details className="more">
+        <summary>Replace downloads link</summary>
+        <div className="stack">
           <p className="muted">Makes a new link to this order&apos;s downloads. The link in the emails already sent stops working.</p>
           {!revoked && <K as="swell-checkbox" label="Email the new link to the buyer" checked={emailLink || undefined} on={{ change: (e) => setEmailLink(e.currentTarget.checked) }} />}
           <div>
@@ -221,7 +229,7 @@ export default function BuyerPanel({ row: listed, orderUrl, onClose, onChanged }
             </K>
           </div>
         </div>
-      </div>
+      </details>
     </Drawer>
   );
 }

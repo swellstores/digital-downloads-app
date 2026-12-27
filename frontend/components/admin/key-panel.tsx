@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { KeyChange, KeyRow } from "@/lib/key-types";
-import { formatDate, KeyBadge } from "./bits";
-import { Drawer } from "./drawer";
+import { KeyBadge } from "./bits";
+import { DateText } from "./date";
+import { Drawer, Foot } from "./drawer";
 import { K } from "./kit";
 import { api, useToast } from "./shell";
 
@@ -13,7 +14,6 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
   const toast = useToast();
   const [row, setRow] = useState(opened);
   const [busy, setBusy] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const [copied, setCopied] = useState(false);
   const sold = row.status !== "available";
 
@@ -26,7 +26,6 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
       onChanged();
       if ("deleted" in change) return onClose();
       setRow({ ...row, ...change });
-      setConfirming(false);
     } catch (error) {
       toast((error as Error).message, "danger");
     } finally {
@@ -49,36 +48,26 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
     <Drawer
       label="License key"
       title="License key"
-      sub={[row.product?.name ?? "Deleted product", row.tier].filter(Boolean).join(" · ")}
       onClose={onClose}
       foot={
-        <>
+        <Foot
+          risky={
+            row.status === "revoked"
+              ? undefined
+              : sold
+                ? { label: "Revoke key", ask: "Its buyer can no longer use it.", busy: busy === "revoke", onConfirm: () => act("revoke", { action: "revoke" }, "Key revoked.") }
+                : { label: "Delete key", ask: "This can't be undone.", busy: busy === "delete", onConfirm: () => act("delete", { action: "delete" }, "Key deleted.") }
+          }
+        >
+          {row.status === "revoked" && (
+            <K as="swell-button" variant="secondary" loading={busy === "restore" || undefined} onClick={() => act("restore", { action: "restore" }, "Key restored. It works again.")}>
+              Restore key
+            </K>
+          )}
           <K as="swell-button" variant="secondary" onClick={onClose}>
             Close
           </K>
-          <span className="grow" />
-          {row.status === "revoked" ? (
-            <K as="swell-button" loading={busy === "restore" || undefined} onClick={() => act("restore", { action: "restore" }, "Key restored. It works again.")}>
-              Restore key
-            </K>
-          ) : confirming ? (
-            <>
-              <span className="muted small">{sold ? "Its buyer can no longer use it." : "This can't be undone."}</span>
-              <K
-                as="swell-button"
-                variant="destructive"
-                loading={busy === "revoke" || busy === "delete" || undefined}
-                onClick={() => (sold ? act("revoke", { action: "revoke" }, "Key revoked.") : act("delete", { action: "delete" }, "Key deleted."))}
-              >
-                {sold ? "Revoke key" : "Delete key"}
-              </K>
-            </>
-          ) : (
-            <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setConfirming(true)}>
-              {sold ? "Revoke key…" : "Delete key…"}
-            </K>
-          )}
-        </>
+        </Foot>
       }
     >
       <div className="picked">
@@ -108,7 +97,12 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
               <a className="linklike" href={orderUrl(row.order_id)} target="_blank" rel="noreferrer">
                 {row.order ? `#${row.order}` : "Open order"}
               </a>
-              {row.date_assigned && <span className="muted"> · {formatDate(row.date_assigned)}</span>}
+              {row.date_assigned && (
+                <span className="muted">
+                  {" · "}
+                  <DateText iso={row.date_assigned} />
+                </span>
+              )}
             </>
           ) : (
             <span className="muted">{row.imported ? "Not sold yet" : "–"}</span>
@@ -117,29 +111,33 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
         {sold && (
           <>
             <dt>{row.status === "expired" ? "Expired" : "Expires"}</dt>
-            <dd>{formatDate(row.date_expires) || "Never"}</dd>
+            <dd>{row.date_expires ? <DateText iso={row.date_expires} /> : "Never"}</dd>
           </>
         )}
       </dl>
 
       {sold && (
         <div>
-          <div className="section-label">
+          <h3 className="label">
             Devices · {row.devices.length}
             {row.device_limit ? ` of ${row.device_limit}` : ""}
-          </div>
+          </h3>
           {row.devices.length ? (
-            <ul className="timeline">
+            <ul className="items">
               {row.devices.map((device) => (
                 <li key={device.id}>
-                  <span style={{ minWidth: 0 }}>
+                  <span className="grow">
                     <span className="block ellipsis">{device.name || device.id}</span>
-                    <span className="muted small">{[device.name ? device.id : "", formatDate(device.date)].filter(Boolean).join(" · ")}</span>
+                    <span className="muted small">
+                      {device.name && `${device.id} · `}
+                      <DateText iso={device.date} />
+                    </span>
                   </span>
                   <K
                     as="swell-button"
                     size="small"
                     variant="secondary"
+                    aria-label={`Remove ${device.name || device.id}`}
                     loading={busy === device.id || undefined}
                     onClick={() => act(device.id, { action: "remove_device", instance_id: device.id }, "Device removed. The buyer can activate another.")}
                   >
@@ -149,7 +147,7 @@ export default function KeyPanel({ row: opened, orderUrl, onClose, onChanged }: 
               ))}
             </ul>
           ) : (
-            <div className="muted">Not activated on a device yet.</div>
+            <p className="muted">Not activated on a device yet.</p>
           )}
         </div>
       )}

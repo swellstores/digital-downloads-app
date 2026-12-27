@@ -1,21 +1,23 @@
-/* The admin pages, drawn like the Swell dashboard around them. Colors come from --dd-* (lib/dashboard-theme.ts, set
-   in the layout); sizes follow the dashboard's own classes (13px text, 32px buttons, 34px fields, 8px cards). */
+/* The admin pages, drawn like the Swell dashboard around them. Colors, fonts, corners and shadows are the dashboard's
+   own, --swell-dashboard-* (Swell's dashboard.css, then public/dashboard-theme.js); sizes follow its classes (13px
+   text, 32px buttons, 34px fields, 44px rows). */
 * {
   box-sizing: border-box;
 }
-html {
+:root {
   color-scheme: light;
+  /* A solid fill under the main button's label, where the dashboard has one apart from its accent */
+  --fill: var(--swell-dashboard-accent-fill, var(--swell-dashboard-accent));
+  --fill-hover: var(--swell-dashboard-accent-fill-hover, var(--swell-dashboard-accent-strong));
 }
-html[data-theme="dark"] {
+:root[data-theme="dark"] {
   color-scheme: dark;
 }
 body {
   margin: 0;
-  background: var(--dd-canvas);
-  color: var(--dd-text);
-  font-family: var(--dd-font);
-  font-size: 13px;
-  line-height: 1.5;
+  background: var(--swell-dashboard-canvas);
+  color: var(--swell-dashboard-text);
+  font: 13px/1.5 var(--swell-dashboard-font);
   -webkit-font-smoothing: antialiased;
 }
 a {
@@ -27,89 +29,82 @@ h3,
 p {
   margin: 0;
 }
+h1 {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+h2 {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
 button {
   font: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--swell-dashboard-accent);
+  outline-offset: 2px;
 }
 
 /* ----- page frame ----- */
 .page {
-  max-width: 1240px;
-  margin: 0 auto;
   padding: 24px 28px 64px;
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-width: 0;
 }
-.page-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-head h1 {
-  font-size: 21px;
-  font-weight: 600;
-  line-height: 1.25;
-}
 .tabs {
+  --side: 12px;
   display: flex;
   gap: 2px;
-  border-bottom: 1px solid var(--dd-line);
   margin-top: -8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--swell-dashboard-border);
 }
 .tabs a {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  flex: none;
   height: 36px;
-  padding: 0 12px;
-  color: var(--dd-muted);
+  padding: 0 var(--side);
+  line-height: 36px;
+  color: var(--swell-dashboard-text-secondary);
   font-weight: 500;
   text-decoration: none;
-  border-radius: var(--dd-r) var(--dd-r) 0 0;
 }
-.tabs a:hover {
-  color: var(--dd-text);
+.tabs a:first-child {
+  padding-left: 0;
 }
+.tabs a:hover,
 .tabs a[aria-current="page"] {
-  color: var(--dd-text);
+  color: var(--swell-dashboard-text);
+}
+.tabs a:focus-visible {
+  outline-offset: -2px;
 }
 .tabs a[aria-current="page"]::after {
   content: "";
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: -1px;
+  inset: auto var(--side) 0;
   height: 2px;
-  background: var(--dd-accent);
-  border-radius: 2px 2px 0 0;
+  background: var(--swell-dashboard-accent);
 }
-.tabs a:first-child {
-  margin-left: -12px;
-}
-.count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--dd-warn-soft);
-  color: var(--dd-warn);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.tabs a:first-child::after {
+  left: 0;
 }
 
 /* ----- cards ----- */
 .card {
-  background: var(--dd-surface);
-  border: 1px solid var(--dd-line);
-  border-radius: var(--dd-r-lg);
+  background: var(--swell-dashboard-surface);
+  border: 1px solid var(--swell-dashboard-border);
+  border-radius: var(--swell-dashboard-radius-lg);
   min-width: 0;
 }
 .card-head {
@@ -119,32 +114,30 @@ button {
   gap: 10px;
   padding: 14px 18px 0;
 }
-.card-head h2 {
-  font-size: 15.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
 .card-sub {
   margin-top: 2px;
-  color: var(--dd-muted);
+  color: var(--swell-dashboard-muted);
 }
 .card-body {
-  padding: 14px 18px 16px;
+  padding: 12px 18px 16px;
 }
 .grid {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.overview {
+  max-width: 1240px;
+}
+/* Forms and the setup steps */
+.narrow {
+  max-width: 880px;
 }
 .split {
   display: grid;
-  gap: 16px;
+  gap: 24px;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-}
-@media (min-width: 900px) {
-  .split {
-    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  }
 }
 .stats {
   display: grid;
@@ -153,53 +146,96 @@ button {
 }
 .stat {
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: 2px;
   padding: 14px 18px;
   text-decoration: none;
 }
 a.stat:hover {
-  border-color: var(--dd-line-strong);
+  border-color: var(--swell-dashboard-border-strong);
 }
 .stat-label {
-  color: var(--dd-muted);
+  color: var(--swell-dashboard-muted);
   font-size: 12.5px;
 }
 .stat-value {
   font-size: 22px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.notice {
+/* What needs attention, or how something ended: a plain card with a dot in the color of its tone */
+.callout {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 10px 16px;
   flex-wrap: wrap;
-  padding: 12px 18px;
-  border-radius: var(--dd-r-lg);
-  border: 1px solid transparent;
+  padding: 12px 14px;
+  border: 1px solid var(--swell-dashboard-border);
+  border-radius: var(--swell-dashboard-radius-lg);
+  background: var(--swell-dashboard-surface);
 }
-.notice.warn {
-  background: var(--dd-warn-soft);
-  color: var(--dd-text);
+.callout > span:first-child {
+  position: relative;
+  flex: 1 1 260px;
 }
-.notice.ok {
-  background: var(--dd-ok-soft);
+.callout:is(.warn, .ok, .danger) > span:first-child {
+  padding-left: 18px;
 }
-.notice.danger {
-  background: var(--dd-danger-soft);
+.callout:is(.warn, .ok, .danger) > span:first-child::before {
+  content: "";
+  position: absolute;
+  top: calc(0.75em - 4px);
+  left: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.callout.warn {
+  --tone: var(--swell-dashboard-warning);
+}
+.callout.ok {
+  --tone: var(--swell-dashboard-success);
+}
+.callout.danger {
+  --tone: var(--swell-dashboard-danger);
+}
+/* Inside a card, under its text */
+.card .callout {
+  border-radius: var(--swell-dashboard-radius);
 }
 
 /* ----- text bits ----- */
 .muted {
-  color: var(--dd-muted);
+  color: var(--swell-dashboard-muted);
+}
+.second {
+  color: var(--swell-dashboard-text-secondary);
 }
 .small {
   font-size: 12.5px;
 }
 .strong {
   font-weight: 600;
+}
+/* Text where every character has to read apart: keys, codes */
+.mono {
+  font-family: var(--swell-dashboard-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.label {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--swell-dashboard-text-secondary);
+}
+.hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--swell-dashboard-muted);
 }
 .row {
   display: flex;
@@ -212,89 +248,147 @@ a.stat:hover {
 }
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .grow {
   flex: 1 1 auto;
   min-width: 0;
 }
-.pre {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.stars {
-  color: var(--dd-star);
-  letter-spacing: 1px;
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  line-height: 1;
 }
-.stars .off {
-  color: var(--dd-line-strong);
+.block {
+  display: block;
 }
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+/* The status colors, darkened toward the text so they read on their own tint */
 .badge {
+  flex: none;
   display: inline-flex;
   align-items: center;
   height: 21px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid var(--dd-line);
-  background: var(--dd-raised);
-  color: var(--dd-text-2);
+  border: 1px solid var(--swell-dashboard-border);
+  background: var(--swell-dashboard-raised);
+  color: var(--swell-dashboard-text-secondary);
   font-size: 11.5px;
   font-weight: 500;
   white-space: nowrap;
 }
 .badge.ok {
-  background: var(--dd-ok-soft);
-  color: var(--dd-ok);
+  background: var(--swell-dashboard-success-soft);
+  color: color-mix(in srgb, var(--swell-dashboard-success) 75%, var(--swell-dashboard-text));
   border-color: transparent;
 }
 .badge.warn {
-  background: var(--dd-warn-soft);
-  color: var(--dd-warn);
+  background: var(--swell-dashboard-warning-soft);
+  color: color-mix(in srgb, var(--swell-dashboard-warning) 75%, var(--swell-dashboard-text));
   border-color: transparent;
 }
 .badge.danger {
-  background: var(--dd-danger-soft);
-  color: var(--dd-danger);
+  background: var(--swell-dashboard-danger-soft);
+  color: color-mix(in srgb, var(--swell-dashboard-danger) 75%, var(--swell-dashboard-text));
   border-color: transparent;
 }
-.thumb {
+/* A product's picture, and a file's type (PDF, ZIP) or a link's sign, at the start of a row */
+.thumb,
+.tile {
+  flex: none;
   width: 32px;
   height: 32px;
-  flex: none;
-  border-radius: var(--dd-r-sm);
-  background: var(--dd-raised);
-  border: 1px solid var(--dd-line);
-  object-fit: cover;
+  border-radius: var(--swell-dashboard-radius-sm);
+  border: 1px solid var(--swell-dashboard-border);
+  background: var(--swell-dashboard-raised);
+}
+.thumb {
   display: block;
+  object-fit: cover;
+}
+.tile {
+  display: inline-grid;
+  place-items: center;
+  color: var(--swell-dashboard-text-secondary);
+  font-size: 9.5px;
+  font-weight: 600;
 }
 .linklike {
   background: none;
   border: 0;
   padding: 0;
-  color: var(--dd-accent);
+  color: var(--swell-dashboard-accent);
   cursor: pointer;
   text-decoration: none;
 }
 .linklike:hover {
   text-decoration: underline;
 }
+button.linklike {
+  flex: none;
+}
+/* Links that look like the dashboard's buttons (server-rendered, no kit needed) */
+.btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--swell-dashboard-radius);
+  border: 1px solid var(--swell-dashboard-border-strong);
+  background: var(--swell-dashboard-raised);
+  color: var(--swell-dashboard-text);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover {
+  background: color-mix(in srgb, var(--swell-dashboard-raised), var(--swell-dashboard-text) 5%);
+}
+.btn.primary {
+  background: var(--fill);
+  border-color: var(--fill);
+  color: var(--swell-dashboard-accent-ink);
+}
+.btn.primary:hover {
+  background: var(--fill-hover);
+  border-color: var(--fill-hover);
+}
+.btn.sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  border-radius: var(--swell-dashboard-radius-sm);
+}
 
-/* ----- tables ----- */
+/* ----- lists: one card with a bar, a table and a count ----- */
 .toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--dd-line);
   flex-wrap: wrap;
   min-height: 55px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--swell-dashboard-border);
 }
 .toolbar .search {
   flex: 1 1 200px;
   max-width: 320px;
+}
+/* What the bar does, at its end */
+.toolbar .end {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+[data-count] {
+  font-weight: 400;
 }
 .tbl-wrap {
   overflow-x: auto;
@@ -303,274 +397,367 @@ a.stat:hover {
 .tbl-wrap.busy {
   opacity: 0.55;
 }
-table.tbl {
+.tbl {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
 }
 .tbl th {
-  text-align: left;
-  font-weight: 500;
-  color: var(--dd-muted);
-  font-size: 12px;
   padding: 9px 12px;
-  border-bottom: 1px solid var(--dd-line);
+  border-bottom: 1px solid var(--swell-dashboard-border);
+  color: var(--swell-dashboard-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
   white-space: nowrap;
 }
 .tbl td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--dd-line);
-  vertical-align: middle;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--swell-dashboard-border);
+  white-space: nowrap;
 }
 .tbl tr:last-child td {
   border-bottom: 0;
 }
-.tbl tbody tr {
-  transition: background-color 80ms linear;
+.tbl .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
-.tbl tbody tr.clickable {
+/* Columns of names share the width and cut a long one short; the others are as wide as what they hold */
+.tbl .name,
+.tbl .text {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tbl .name {
+  width: 26%;
+}
+.tbl .text {
+  width: 20%;
+}
+/* Several columns of names, none longer than the others */
+.tbl.even :is(.name, .text) {
+  width: 20%;
+}
+.tbl td:first-child {
+  font-weight: 500;
+}
+.tbl td:first-child .muted {
+  font-weight: 400;
+}
+/* A table under a card's title lines up with it */
+.card-head + .tbl .name {
+  width: 100%;
+}
+.card-head + .tbl :is(th, td):first-child {
+  padding-left: 18px;
+}
+.card-head + .tbl :is(th, td):last-child {
+  padding-right: 18px;
+}
+.tbl .thumb,
+.tbl .tile {
+  width: 24px;
+  height: 24px;
+}
+.tbl .tile {
+  font-size: 8px;
+}
+.tbl tr.clickable {
   cursor: pointer;
 }
-.tbl tbody tr.clickable:hover td {
-  background: var(--dd-hover);
+.tbl tr.clickable:hover td {
+  background: var(--swell-dashboard-hover);
 }
-.tbl tbody tr.selected td {
-  background: var(--dd-accent-soft);
+.tbl tr.clickable:hover .muted {
+  color: var(--swell-dashboard-text-secondary);
 }
-.tbl .check {
-  width: 36px;
-  padding-right: 0;
-}
-.tbl .actions {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
-}
-.tbl .nowrap {
-  white-space: nowrap;
-}
-.review-cell {
-  display: grid;
-  gap: 2px;
-  min-width: 240px;
-  max-width: 520px;
-}
-.review-cell .title {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.review-cell .excerpt {
-  color: var(--dd-text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.product-cell {
+.cell {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 140px;
+  gap: 10px;
+  min-width: 0;
+}
+.cell > .ellipsis {
+  min-width: 0;
+}
+/* A row's own link: it opens the record */
+.rowlink {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rowlink:focus-visible {
+  outline-offset: -2px;
 }
 .tbl-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--dd-line);
-  color: var(--dd-muted);
+  min-height: 46px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--swell-dashboard-border);
+  color: var(--swell-dashboard-muted);
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 .empty {
-  padding: 48px 18px;
+  padding: 48px 24px;
   text-align: center;
   display: grid;
   gap: 6px;
   justify-items: center;
 }
 .empty h3 {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.empty p {
+  max-width: 46ch;
+  color: var(--swell-dashboard-muted);
+}
+.empty .row,
+.empty > .btn {
+  justify-content: center;
+  margin-top: 8px;
+}
+/* What a narrow window moves from a column to a second line under the name */
+.at-m,
+.at-s {
+  display: none;
 }
 
-/* ----- the review panel (a drawer at the right) ----- */
+/* ----- a panel at the right: one record, or one task ----- */
 .scrim {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: rgba(10, 12, 16, 0.32);
+  background: rgb(0 0 0 / 0.32);
   animation: fade 160ms linear both;
 }
 .drawer {
   position: fixed;
   z-index: 21;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0 0 0 auto;
   width: min(520px, 100vw);
-  background: var(--dd-surface);
-  border-left: 1px solid var(--dd-line);
-  box-shadow: 0 24px 64px -16px var(--dd-pop);
+  background: var(--swell-dashboard-surface);
+  box-shadow: var(--swell-dashboard-shadow-pop);
   display: flex;
   flex-direction: column;
   animation: slide 200ms cubic-bezier(0.2, 0, 0, 1) both;
 }
+.drawer.wide {
+  width: min(620px, 100vw);
+}
 .drawer-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--dd-line);
+  border-bottom: 1px solid var(--swell-dashboard-border);
+}
+.drawer-head h2 {
+  overflow-wrap: anywhere;
 }
 .drawer-body {
   flex: 1 1 auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 18px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
 }
 .drawer-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
   padding: 12px 18px;
-  border-top: 1px solid var(--dd-line);
+  border-top: 1px solid var(--swell-dashboard-border);
 }
-.drawer h2 {
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.section-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--dd-muted);
-  margin-bottom: 6px;
-}
-.facts {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 6px 12px;
-  margin: 0;
-}
-.facts dt {
-  color: var(--dd-muted);
-}
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.photos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.photo {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-}
-.photo img {
-  width: 96px;
-  height: 96px;
-  object-fit: cover;
-  border-radius: var(--dd-r);
-  border: 1px solid var(--dd-line);
-  display: block;
-}
-.photo.hidden img {
-  opacity: 0.3;
-}
-.timeline {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-.timeline li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+/* Its text starts where the panel's does */
+.drawer-foot [appearance="plain"] {
+  margin-left: -12px;
 }
 .x {
+  flex: none;
   width: 28px;
   height: 28px;
   display: inline-grid;
   place-items: center;
   border: 0;
-  border-radius: var(--dd-r);
+  border-radius: var(--swell-dashboard-radius);
   background: none;
-  color: var(--dd-muted);
+  color: var(--swell-dashboard-muted);
   cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
 }
 .x:hover {
-  background: var(--dd-hover);
-  color: var(--dd-text);
+  background: var(--swell-dashboard-hover);
+  color: var(--swell-dashboard-text);
+}
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--swell-dashboard-muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Two or more short fields side by side, where they fit */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+/* A chosen product or file, where a field for choosing it would be */
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--swell-dashboard-border);
+  border-radius: var(--swell-dashboard-radius);
+}
+.picked.compact {
+  min-height: 34px;
+  padding: 3px 10px 3px 4px;
+}
+.picked.compact .thumb {
+  width: 24px;
+  height: 24px;
+}
+/* The files, license keys or devices a record has */
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.items li {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--swell-dashboard-border);
+}
+.items li.wrap {
+  flex-wrap: wrap;
+}
+.items .items {
+  flex: 1 1 100%;
+}
+.items .items li {
+  padding: 6px 0 0;
+  border-top: 0;
+}
+.items .items li:first-child {
+  padding-top: 8px;
+}
+/* An action that needs a word first: its line opens what it asks */
+.more {
+  border-top: 1px solid var(--swell-dashboard-border);
+}
+.more + .more {
+  margin-top: -18px;
+}
+.more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 2px 12px 0;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.more summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border: solid var(--swell-dashboard-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.more[open] summary::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.more .stack {
+  padding-bottom: 16px;
 }
 
-/* ----- charts and toasts ----- */
-.bar {
-  display: grid;
-  grid-template-columns: 34px 1fr 36px;
-  gap: 8px;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
+/* ----- progress and short messages ----- */
 .track {
+  display: block;
   height: 6px;
   border-radius: 3px;
-  background: var(--dd-raised);
+  background: var(--swell-dashboard-raised);
   overflow: hidden;
 }
-.fill {
+.track > span {
   display: block;
   height: 100%;
-  background: var(--dd-star);
   border-radius: 3px;
+  background: var(--swell-dashboard-accent);
+  transition: width 200ms linear;
 }
 .toast {
   position: fixed;
   z-index: 40;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 14px;
-  border-radius: var(--dd-r-lg);
-  background: var(--dd-text);
-  color: var(--dd-surface);
+  top: 16px;
+  right: 16px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: var(--swell-dashboard-radius);
+  background: var(--swell-dashboard-surface);
+  color: var(--swell-dashboard-text);
   font-weight: 500;
-  box-shadow: 0 12px 32px -12px var(--dd-pop);
+  box-shadow: var(--swell-dashboard-shadow-pop);
   animation: fade 160ms linear both;
 }
 .toast.danger {
-  background: var(--dd-danger);
-  color: #fff;
+  color: color-mix(in srgb, var(--swell-dashboard-danger) 80%, var(--swell-dashboard-text));
+}
+/* Over the end of an open panel, above its buttons: its first rows are what the message is about */
+body:has(.drawer) .toast {
+  inset: auto 16px 72px auto;
 }
 
 /* ----- placeholders while a page's data loads ----- */
 .sk {
   display: block;
-  border-radius: var(--dd-r-sm);
-  background: var(--dd-raised);
+  max-width: 100%;
+  border-radius: var(--swell-dashboard-radius-sm);
+  background: var(--swell-dashboard-raised);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .sk-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--dd-line);
+  gap: 24px;
+  height: 45px;
+  padding: 0 12px;
+  border-top: 1px solid var(--swell-dashboard-border);
 }
-.sk-row:last-child {
-  border-bottom: 0;
+.toolbar + .sk-row {
+  border-top: 0;
 }
 @keyframes pulse {
   50% {
@@ -589,16 +776,14 @@ table.tbl {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sk,
-  .drawer,
-  .scrim,
-  .toast {
-    animation: none;
+  * {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
 /* ----- Swell UI elements before their code arrives: the same boxes, so nothing jumps or flashes ----- */
-:is(swell-button, swell-input, swell-select, swell-lookup, swell-checkbox, swell-radio, swell-textarea, swell-switch, swell-popover, swell-badge):not(:defined),
+:is(swell-button, swell-input, swell-select, swell-lookup, swell-checkbox, swell-radio, swell-textarea):not(:defined),
 [data-kit] {
   visibility: visible !important;
   font-size: 13px;
@@ -609,72 +794,57 @@ table.tbl {
   justify-content: center;
   height: 32px;
   padding: 0 12px;
-  border-radius: var(--dd-r);
-  border: 1px solid var(--dd-accent);
-  background: var(--dd-accent);
-  color: var(--dd-accent-ink);
+  border-radius: var(--swell-dashboard-radius);
+  border: 1px solid var(--fill);
+  background: var(--fill);
+  color: var(--swell-dashboard-accent-ink);
   font-weight: 500;
   white-space: nowrap;
 }
-:is(swell-button:not(:defined), [data-kit="swell-button"])[variant="secondary"],
-:is(swell-button:not(:defined), [data-kit="swell-button"])[variant="destructive"] {
-  background: var(--dd-raised);
-  border-color: var(--dd-line-strong);
-  color: var(--dd-text);
+:is(swell-button:not(:defined), [data-kit="swell-button"]):is([variant="secondary"], [variant="destructive"]) {
+  background: var(--swell-dashboard-raised);
+  border-color: var(--swell-dashboard-border-strong);
+  color: var(--swell-dashboard-text);
 }
 :is(swell-button:not(:defined), [data-kit="swell-button"])[appearance="plain"] {
   background: none;
   border-color: transparent;
-  color: var(--dd-text);
 }
 :is(swell-button:not(:defined), [data-kit="swell-button"])[size="small"] {
   height: 26px;
   padding: 0 9px;
   font-size: 12.5px;
-  border-radius: var(--dd-r-sm);
+  border-radius: var(--swell-dashboard-radius-sm);
 }
-:is(swell-input:not(:defined), swell-select:not(:defined), swell-lookup:not(:defined), [data-kit="swell-input"], [data-kit="swell-select"], [data-kit="swell-lookup"]) {
+:is(swell-input, swell-select, swell-lookup, swell-textarea):not(:defined),
+:is([data-kit="swell-input"], [data-kit="swell-select"], [data-kit="swell-lookup"], [data-kit="swell-textarea"]) {
   display: block;
   height: 34px;
-  border: 1px solid var(--dd-line-strong);
-  border-radius: var(--dd-r);
-  background: var(--dd-field);
-}
-:is(swell-input:not(:defined), swell-select:not(:defined), swell-lookup:not(:defined), [data-kit="swell-input"], [data-kit="swell-select"], [data-kit="swell-lookup"])[size="small"] {
-  height: 26px;
-  border-radius: var(--dd-r-sm);
-}
-:is(swell-select:not(:defined), swell-lookup:not(:defined), [data-kit="swell-select"], [data-kit="swell-lookup"]) > *,
-:is(swell-popover:not(:defined), [data-kit="swell-popover"]) > :not([slot="trigger"]) {
-  display: none;
+  border: 1px solid var(--swell-dashboard-border-strong);
+  border-radius: var(--swell-dashboard-radius);
+  background: var(--swell-dashboard-field);
 }
 :is(swell-textarea:not(:defined), [data-kit="swell-textarea"]) {
-  display: block;
   height: 96px;
-  border: 1px solid var(--dd-line-strong);
-  border-radius: var(--dd-r);
-  background: var(--dd-field);
+}
+:is(swell-select, swell-lookup):not(:defined) > * {
+  display: none;
 }
 :is(swell-checkbox:not(:defined), [data-kit="swell-checkbox"]) {
   display: inline-block;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--dd-line-strong);
-  border-radius: var(--dd-r-sm);
-  background: var(--dd-field);
-  vertical-align: middle;
-}
-:is(swell-switch:not(:defined), [data-kit="swell-switch"]) {
-  display: block;
-  height: 40px;
+  border: 1px solid var(--swell-dashboard-border-strong);
+  border-radius: var(--swell-dashboard-radius-sm);
+  background: var(--swell-dashboard-field);
 }
 :is(swell-radio:not(:defined), [data-kit="swell-radio"]) {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--dd-r);
-  background: var(--dd-raised);
-  border: 1px solid var(--dd-line);
+  border-radius: var(--swell-dashboard-radius);
+  background: var(--swell-dashboard-raised);
+  border: 1px solid var(--swell-dashboard-border);
 }
 :is(swell-radio-option:not(:defined), [data-kit="swell-radio-option"]) {
   display: inline-flex;
@@ -682,128 +852,54 @@ table.tbl {
   gap: 5px;
   height: 26px;
   padding: 0 10px;
-  border-radius: var(--dd-r-sm);
-  color: var(--dd-text-2);
+  border-radius: var(--swell-dashboard-radius-sm);
+  color: var(--swell-dashboard-text-secondary);
   font-weight: 500;
   white-space: nowrap;
 }
 :is(swell-radio:not(:defined), [data-kit="swell-radio"]) > [data-on] {
-  background: var(--dd-surface);
-  color: var(--dd-text);
-}
-:is(swell-popover:not(:defined), [data-kit="swell-popover"]) {
-  display: inline-block;
+  background: var(--swell-dashboard-surface);
+  color: var(--swell-dashboard-text);
 }
 
-/* Links that look like the dashboard's buttons (server-rendered, no kit needed) */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--dd-r);
-  border: 1px solid var(--dd-line-strong);
-  background: var(--dd-raised);
-  color: var(--dd-text);
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-}
-.btn:hover {
-  background: color-mix(in srgb, var(--dd-raised), var(--dd-text) 5%);
-}
-.btn.primary {
-  background: var(--dd-accent);
-  border-color: var(--dd-accent);
-  color: var(--dd-accent-ink);
-}
-.btn.primary:hover {
-  background: var(--dd-accent-strong);
-  border-color: var(--dd-accent-strong);
-}
-.btn.sm {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12.5px;
-  border-radius: var(--dd-r-sm);
-}
-
-/* ===== Digital Downloads' own pieces (everything above is shared with Honest Reviews' admin pages) ===== */
-.narrow {
-  max-width: 720px;
-}
-.ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.block {
-  display: block;
-}
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
-.tbl th.num,
-.tbl td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.notice {
-  background: var(--dd-raised);
-  border-color: var(--dd-line);
-}
-.notice.warn,
-.notice.ok,
-.notice.danger {
-  border-color: transparent;
-}
-.notice.small {
-  padding: 8px 12px;
-  font-size: 12.5px;
-  border-radius: var(--dd-r);
-}
-.drawer.wide {
-  width: min(620px, 100vw);
-}
-.fill.accent {
-  background: var(--dd-accent);
-  transition: width 200ms linear;
-}
-
-/* The setup checklist */
+/* ----- Overview ----- */
 .steps {
   list-style: none;
   margin: 0;
-  padding: 6px 18px 8px;
+  padding: 4px 18px 6px;
 }
 .steps li {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 12px 0;
-  border-top: 1px solid var(--dd-line);
+  border-top: 1px solid var(--swell-dashboard-border);
 }
 .steps li:first-child {
   border-top: 0;
 }
-.steps li.done .strong {
-  color: var(--dd-text-2);
-  font-weight: 500;
+.steps li.done {
+  align-items: center;
+  color: var(--swell-dashboard-text-secondary);
 }
-.steps .btn {
-  flex: none;
-  align-self: center;
+.step-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
-.steps code {
-  display: block;
+.step-text > div {
+  flex: 1 1 260px;
+}
+.done .step-text > div {
+  flex-basis: 140px;
+}
+.step-text .mono {
   margin-top: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  color: var(--dd-text);
-  overflow-wrap: anywhere;
+  color: var(--swell-dashboard-text);
 }
 .check-dot {
   flex: none;
@@ -811,144 +907,98 @@ table.tbl {
   height: 18px;
   margin-top: 1px;
   border-radius: 50%;
-  border: 1.5px solid var(--dd-line-strong);
+  border: 1.5px solid var(--swell-dashboard-border-strong);
   display: inline-grid;
   place-items: center;
-  color: #fff;
+  color: var(--swell-dashboard-surface);
 }
 .check-dot.done {
-  background: var(--dd-ok);
-  border-color: var(--dd-ok);
+  margin-top: 0;
+  background: var(--swell-dashboard-success);
+  border-color: var(--swell-dashboard-success);
 }
 .rank {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
 }
-.rank .row {
+.rank > :first-child {
+  display: flex;
+  justify-content: space-between;
   gap: 12px;
 }
-.rank .fill {
-  background: var(--dd-accent);
-}
 
-/* A file's type, as a small tile at the start of its row */
-.tile {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--dd-r-sm);
-  background: var(--dd-accent-soft);
-  color: var(--dd-accent);
-  display: inline-grid;
-  place-items: center;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+/* ----- License keys: the products that use them, each narrowing the list to itself ----- */
+.key-products {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
-.tile.link {
-  background: var(--dd-raised);
-  color: var(--dd-text-2);
-  border: 1px solid var(--dd-line);
+.key-product {
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
 }
-.file-cell {
+.key-product:hover {
+  border-color: var(--swell-dashboard-border-strong);
+}
+.key-product.on {
+  border-color: var(--swell-dashboard-accent);
+  box-shadow: inset 0 0 0 1px var(--swell-dashboard-accent);
+}
+.key-product button {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 220px;
-  max-width: 440px;
-}
-.rowlink {
-  display: block;
-  max-width: 100%;
-  padding: 0;
+  min-height: 60px;
+  padding: 8px 12px;
   border: 0;
+  border-radius: var(--swell-dashboard-radius-lg);
   background: none;
   color: inherit;
-  font-weight: 600;
   text-align: left;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.rowlink:focus-visible {
-  outline: 2px solid var(--dd-accent);
-  outline-offset: 2px;
-  border-radius: var(--dd-r-sm);
+.key-product button:focus-visible {
+  outline-offset: -2px;
 }
-.product-cell {
-  max-width: 280px;
+.key-product .row {
+  gap: 6px;
 }
-
-/* Fields in a panel */
-.field-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  align-items: start;
-}
-.picked {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 6px 10px 6px 6px;
-  border: 1px solid var(--dd-line);
-  border-radius: var(--dd-r);
-  background: var(--dd-surface);
-  min-width: 0;
-}
-.picked.compact {
-  min-height: 34px;
-  padding: 0 10px 0 0;
-  border-color: var(--dd-line-strong);
-  overflow: hidden;
-}
-.picked.compact .thumb {
-  border-width: 0 1px 0 0;
-  border-radius: 0;
-}
-.callout {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--dd-line);
-  border-radius: var(--dd-r-lg);
-  background: var(--dd-raised);
-}
-.callout.on {
-  border-color: var(--dd-accent);
-  background: var(--dd-accent-soft);
+/* The key in its panel: one click selects all of it */
+.key-text {
+  padding-left: 6px;
+  user-select: all;
 }
 
-/* Uploads */
+/* ----- uploads ----- */
 .dropzone {
   display: grid;
   gap: 2px;
   justify-items: center;
   width: 100%;
   padding: 36px 18px;
-  border: 1.5px dashed var(--dd-line-strong);
-  border-radius: var(--dd-r-lg);
+  border: 1.5px dashed var(--swell-dashboard-border-strong);
+  border-radius: var(--swell-dashboard-radius-lg);
   background: none;
   color: inherit;
   cursor: pointer;
 }
 .dropzone:hover {
-  border-color: var(--dd-accent);
-  background: var(--dd-accent-soft);
+  border-color: var(--swell-dashboard-accent);
 }
 .drop-veil {
   position: fixed;
   inset: 12px;
   z-index: 30;
   display: grid;
-  place-items: center;
+  place-content: center;
   text-align: center;
-  border: 2px dashed var(--dd-accent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--dd-surface), transparent 8%);
-  font-size: 15px;
+  border: 2px dashed var(--swell-dashboard-accent);
+  border-radius: var(--swell-dashboard-radius-lg);
+  background: color-mix(in srgb, var(--swell-dashboard-surface), transparent 8%);
   pointer-events: none;
   animation: fade 120ms linear both;
 }
@@ -956,45 +1006,87 @@ table.tbl {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 10px;
 }
 .uploads li {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--dd-line);
-  border-radius: var(--dd-r-lg);
+  padding: 14px 0;
+  border-top: 1px solid var(--swell-dashboard-border);
 }
-.uploads li.done {
-  background: var(--dd-raised);
+.uploads li:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
-.uploads li.error {
-  border-color: var(--dd-danger);
-}
-.upload-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.upload-target {
-  display: grid;
+.error-text {
+  color: color-mix(in srgb, var(--swell-dashboard-danger) 80%, var(--swell-dashboard-text));
 }
 
-/* Import */
-.import {
-  max-width: 860px;
-}
-.facts.wide {
-  grid-template-columns: 110px minmax(0, 1fr);
-}
-.facts.wide dt {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+/* ----- Import ----- */
+.columns dt {
+  font-family: var(--swell-dashboard-mono);
   font-size: 12px;
-  color: var(--dd-text-2);
+  line-height: 19.5px;
+  color: var(--swell-dashboard-text-secondary);
 }
-.tbl-wrap.bordered {
-  border: 1px solid var(--dd-line);
-  border-radius: var(--dd-r-lg);
+.tbl .half {
+  width: 45%;
+  padding-block: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tbl td.half {
+  height: 48px;
+}
+
+/* ----- narrower windows ----- */
+@media (min-width: 960px) {
+  .split {
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  }
+}
+@media (max-width: 1000px) {
+  .hide-m {
+    display: none;
+  }
+  .at-m {
+    display: block;
+  }
+  .tbl.tbl .name {
+    width: 36%;
+  }
+  .tbl td:has(.at-m) {
+    height: 54px;
+  }
+}
+@media (max-width: 640px) {
+  .page {
+    padding: 16px 16px 48px;
+  }
+  .tabs {
+    --side: 8px;
+  }
+  .hide-s,
+  .at-m {
+    display: none;
+  }
+  .at-s {
+    display: block;
+  }
+  .tbl td:has(.at-s) {
+    height: 54px;
+  }
+  .tbl.tbl .name {
+    width: 100%;
+  }
+  .toolbar > :is(.search, swell-radio, [data-kit="swell-radio"]) {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .toolbar .end {
+    margin-left: 0;
+  }
+  .toolbar [data-count] {
+    display: none;
+  }
 }

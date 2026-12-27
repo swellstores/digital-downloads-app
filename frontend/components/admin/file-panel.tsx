@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileRow, ProductOption } from "@/lib/types";
 import { callWith, uploadFile } from "@/lib/upload";
-import { FileTile, formatDate, formatSize, plural, Thumb } from "./bits";
-import { Drawer, Field } from "./drawer";
+import { FileTile, formatSize, number, Thumb } from "./bits";
+import { DateText } from "./date";
+import { Drawer, Field, Foot } from "./drawer";
 import { K } from "./kit";
 import { ProductPicker } from "./product-picker";
 import { api, useToast } from "./shell";
@@ -39,10 +40,12 @@ export default function FilePanel({
   const [changelog, setChangelog] = useState(file?.changelog ?? "");
   const [busy, setBusy] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
-  const [removing, setRemoving] = useState(false);
   const [message, setMessage] = useState("");
   const [reset, setReset] = useState(false);
+  // The file or its version changed: that is when past buyers want to know, so the email's line opens
   const [replaced, setReplaced] = useState(false);
+  const [telling, setTelling] = useState(false);
+  const tell = useRef<HTMLElement>(null);
   const [licensed, setLicensed] = useState(Boolean(file?.package));
   const replaceInput = useRef<HTMLInputElement>(null);
 
@@ -87,7 +90,7 @@ export default function FilePanel({
         platform,
         changelog,
       });
-      setReplaced(replaced || next.version !== row.version || next.url !== row.url);
+      if (next.version !== row.version || next.url !== row.url) (setReplaced(true), setTelling(true));
       setRow(next);
       toast("Saved.");
       onChanged();
@@ -101,6 +104,7 @@ export default function FilePanel({
         const saved: Saved = await uploadFile(call, picked, { product_id: row.product_id, replace_id: row.id }, (sent) => setProgress(picked.size ? sent / picked.size : 1));
         setRow({ ...saved.file, downloads: row.downloads });
         setReplaced(true);
+        setTelling(true);
         toast("File replaced. Everyone who bought it now gets this version.");
         onChanged();
       } finally {
@@ -114,6 +118,8 @@ export default function FilePanel({
       await api(`/files/${row!.id}`, { action: "email_buyers", product_id: row!.product_id, message, reset_counts: reset });
       setMessage("");
       setReplaced(false);
+      setTelling(false);
+      tell.current?.focus();
       toast("Emails are on their way to everyone with access to this product.");
     });
 
@@ -144,43 +150,35 @@ export default function FilePanel({
       sub={row ? (row.kind === "file" ? [row.type, formatSize(row.size)].filter(Boolean).join(" · ") : row.type) : "Dropbox, Google Drive, Vimeo, Notion or any other https address"}
       onClose={onClose}
       foot={
-        <>
-          <K as="swell-button" disabled={!dirty || !ready || undefined} loading={busy === "save" || undefined} onClick={save}>
-            {row ? "Save" : "Add link"}
-          </K>
+        <Foot risky={row && { label: "Remove", ask: "Buyers lose it at once.", busy: busy === "delete", onConfirm: remove }}>
           <K as="swell-button" variant="secondary" onClick={onClose}>
             {row ? "Close" : "Cancel"}
           </K>
-          <span className="grow" />
-          {row &&
-            (removing ? (
-              <>
-                <span className="muted small">Buyers lose it at once.</span>
-                <K as="swell-button" variant="destructive" loading={busy === "delete" || undefined} onClick={remove}>
-                  Remove
-                </K>
-              </>
-            ) : (
-              <K as="swell-button" variant="destructive" appearance="plain" onClick={() => setRemoving(true)}>
-                Remove…
-              </K>
-            ))}
-        </>
+          <K as="swell-button" disabled={!dirty || !ready || undefined} loading={busy === "save" || undefined} onClick={save}>
+            {row ? "Save" : "Add link"}
+          </K>
+        </Foot>
       }
     >
       {row ? (
-        <div>
-          <div className="section-label">Product</div>
-          <div className="picked">
-            <Thumb src={row.product?.image} />
-            <span className="grow ellipsis strong">{row.product?.name ?? "Deleted product"}</span>
-            {row.product && (
-              <a className="linklike small" href={productUrl(row.product.id)} target="_blank" rel="noreferrer">
-                Open product
+        <dl className="facts">
+          <dt>Product</dt>
+          <dd>
+            {row.product ? (
+              <a className="linklike" href={productUrl(row.product.id)} target="_blank" rel="noreferrer" title="Open the product">
+                {row.product.name}
               </a>
+            ) : (
+              "Deleted product"
             )}
-          </div>
-        </div>
+          </dd>
+          <dt>Downloads</dt>
+          <dd>{number(row.downloads)} in the last 30 days</dd>
+          <dt>Updated</dt>
+          <dd>
+            <DateText iso={row.date_updated} />
+          </dd>
+        </dl>
       ) : (
         <ProductPicker value={product} onChange={setProduct} />
       )}
@@ -192,18 +190,15 @@ export default function FilePanel({
         <Field label="File" hint="Replacing keeps the same entry, so everyone who already bought it gets the new version.">
           <div className="picked">
             <FileTile type={row.type} />
-            <span className="grow ellipsis">
-              {row.filename}
-              <span className="muted"> · {formatSize(row.size)}</span>
-            </span>
+            <span className="grow ellipsis">{row.filename}</span>
             <input ref={replaceInput} type="file" hidden onChange={(e) => (replace(e.currentTarget.files?.[0]), (e.currentTarget.value = ""))} />
             <K as="swell-button" size="small" variant="secondary" loading={busy === "replace" || undefined} onClick={() => replaceInput.current?.click()}>
               Replace file
             </K>
           </div>
           {progress !== null && (
-            <span className="track" style={{ marginTop: 8 }} role="progressbar" aria-label="Uploading the new file" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-              <span className="fill accent" style={{ width: `${progress * 100}%` }} />
+            <span className="track" style={{ marginTop: 10 }} role="progressbar" aria-label="Uploading the new file" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+              <span style={{ width: `${progress * 100}%` }} />
             </span>
           )}
         </Field>
@@ -245,26 +240,19 @@ export default function FilePanel({
       )}
 
       {row && (
-        <div className={`callout${replaced ? " on" : ""}`}>
-          <div className="strong">{replaced ? "Tell past buyers about the new version" : "Email past buyers"}</div>
-          <p className="muted">Everyone with access to this product gets an email linking to their downloads, which already has the latest files.</p>
-          <K as="swell-textarea" aria-label="Message to buyers" placeholder="Optional: what changed" rows={2} value={message} on={{ input: (e) => setMessage(e.currentTarget.value) }} />
-          <K as="swell-checkbox" label="Give buyers their full number of downloads again" checked={reset || undefined} on={{ change: (e) => setReset(e.currentTarget.checked) }} />
-          <div>
-            <K as="swell-button" variant="secondary" loading={busy === "email" || undefined} onClick={email}>
-              Email past buyers
-            </K>
+        <details className="more" open={telling} onToggle={(e) => setTelling(e.currentTarget.open)}>
+          <summary ref={tell}>{replaced ? "Tell past buyers about the new version" : "Email past buyers"}</summary>
+          <div className="stack">
+            <p className="muted">Everyone with access to this product gets an email linking to their downloads, which already has the latest files.</p>
+            <K as="swell-textarea" label="Message" optional="optional" placeholder="What changed" rows={2} value={message} on={{ input: (e) => setMessage(e.currentTarget.value) }} />
+            <K as="swell-checkbox" label="Give buyers their full number of downloads again" checked={reset || undefined} on={{ change: (e) => setReset(e.currentTarget.checked) }} />
+            <div>
+              <K as="swell-button" variant="secondary" loading={busy === "email" || undefined} onClick={email}>
+                Email past buyers
+              </K>
+            </div>
           </div>
-        </div>
-      )}
-
-      {row && (
-        <dl className="facts">
-          <dt>Downloads</dt>
-          <dd>{plural(row.downloads, "download")} in the last 30 days</dd>
-          <dt>Updated</dt>
-          <dd>{formatDate(row.date_updated) || "–"}</dd>
-        </dl>
+        </details>
       )}
     </Drawer>
   );

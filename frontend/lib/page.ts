@@ -2,7 +2,6 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { requireStoreUser, SwellBackendAPI, verifySwellContext } from "@swell/apps-sdk";
 import { functionReq } from "./swell";
-import type { Scheme } from "./dashboard-theme";
 
 // Who is looking at a page: the store user the dashboard opened it for, with the app's Backend API client. Verified
 // once per request (the layout and the page share it). null when the page wasn't opened from the dashboard, or by
@@ -22,7 +21,7 @@ export const pageAdmin = cache(async () => {
   }
 });
 
-// The dashboard's theme when it opened the page (it also tells the page when the theme changes: components/admin/shell)
-export async function dashboardScheme(): Promise<Scheme> {
+// The dashboard's theme when it opened the page (it also tells the page its colors, and when they change: public/dashboard-theme.js)
+export async function dashboardScheme(): Promise<"light" | "dark"> {
   return (await headers()).get("Swell-Dashboard-Scheme") === "dark" ? "dark" : "light";
 }
