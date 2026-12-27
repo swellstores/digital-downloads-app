@@ -4,12 +4,12 @@ import { keyActivationLimit, keysPath, listKeys, normalizeInstance, normalizeKey
 import { getSettings } from "../../functions/lib/settings";
 import type { DigitalConfig, LicenseKey } from "../../functions/lib/types";
 import { mapLimit } from "../../functions/lib/util";
-import { escapeRegex, isId, PRODUCT_FIELDS, requireId, requireText, type Admin } from "./admin";
+import { escapeRegex, isId, listPage, PRODUCT_FIELDS, requireId, requireText, type Admin } from "./admin";
 import { toCsv } from "./csv";
 import { productOption } from "./files";
 import { IMPORT_BATCH, type ImportResult, type KeyChange, type KeyFilter, type KeyProduct, type KeyRow, type KeysData } from "./key-types";
 import { fail } from "./swell";
-import { PAGE_SIZE, type ProductOption } from "./types";
+import type { ProductOption } from "./types";
 
 // License keys across the store's products: the list for the License keys page, importing keys to sell, revoking
 // and restoring one key, and the export. Keys are sold and checked by functions/lib/licenses, which this builds on.
@@ -136,7 +136,7 @@ export async function keysPage(admin: Reader, query: KeyQuery): Promise<KeysData
   const [first, second, third] = STATUSES.filter((status) => status !== query.status);
 
   const [page, firstCount, secondCount, enabled, everyKey, settings, picked] = await Promise.all([
-    backend.get<Counted<LicenseKey>>(path, { where: whereOf(query), limit: PAGE_SIZE, page: query.page, sort: sortOf(query) }),
+    listPage<LicenseKey>(backend, path, { where: whereOf(query), page: query.page, sort: sortOf(query) }),
     count({ ...base, status: first }),
     count({ ...base, status: second }),
     backend.get<Counted<any>>("/products", { where: { [`$app.${context.appId}.license_enabled`]: true }, limit: STRIP, sort: "name asc", fields: PRODUCT_FIELDS }),
@@ -146,7 +146,7 @@ export async function keysPage(admin: Reader, query: KeyQuery): Promise<KeysData
     query.product ? backend.get<any>(`/products/${query.product}`, { fields: PRODUCT_FIELDS }).catch(() => null) : null,
   ]);
 
-  const total = page?.count ?? 0;
+  const total = page.count;
   const counts = { [first]: firstCount, [second]: secondCount } as Record<KeyFilter, number>;
   if (third) {
     counts.all = total;
@@ -179,10 +179,10 @@ export async function keysPage(admin: Reader, query: KeyQuery): Promise<KeysData
       ]),
     );
   };
-  const [rows] = await Promise.all([keyRows(admin, page?.results ?? [], known), tally()]);
+  const [rows] = await Promise.all([keyRows(admin, page.results, known), tally()]);
 
   return {
-    list: { keys: rows, count: total, page: query.page, pages: Math.max(Math.ceil(total / PAGE_SIZE), 1), counts },
+    list: { keys: rows, count: total, page: page.page, pages: page.pages, counts },
     products: strip.map(({ option, config }): KeyProduct => ({ ...option, imported: config.license_source === "pool", left: left.get(option.id) ?? 0, sold: sold.get(option.id) ?? 0 })),
     product_count: enabled?.count ?? strip.length,
     low_stock: settings.licenses.low_stock_threshold ?? 0,

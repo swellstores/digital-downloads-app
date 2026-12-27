@@ -6,7 +6,7 @@ import { listKeys, normalizeInstance, removeActivation } from "../../functions/l
 import { cartsOf, signedInFrom, signedInOrders } from "../../functions/lib/signed-in";
 import { randomToken } from "../../functions/lib/tokens";
 import type { Deliverable, Grant, GrantStatus, Order, Page } from "../../functions/lib/types";
-import { isId, requireId, type Admin } from "./admin";
+import { isId, listPage, requireId, type Admin } from "./admin";
 import { BUYER_STATUSES, type BuyerDetail, type BuyerList, type BuyerRow, type BuyerStatus, type DownloadList } from "./buyer-types";
 import { appPath, fail } from "./swell";
 import { PAGE_SIZE } from "./types";
@@ -116,13 +116,11 @@ export async function listBuyers({ backend, context }: Pick<Admin, "backend" | "
 
   // Three reads give all four counts: the list's own, and two statuses counted on their own. The last is what's left.
   const [first, second] = (["active", "suspended", "revoked"] as const).filter((status) => status !== stored);
-  const [list, firstCount, secondCount] = await Promise.all([
-    backend.get<Page<Grant>>(path, { where: stored ? { ...base, status: stored } : base, limit: PAGE_SIZE, page: query.page, sort: "date_created desc" }),
+  const [{ results: grants, count: total, page, pages }, firstCount, secondCount] = await Promise.all([
+    listPage<Grant>(backend, path, { where: stored ? { ...base, status: stored } : base, page: query.page, sort: "date_created desc" }),
     count(first),
     count(second),
   ]);
-  const grants = list?.results ?? [];
-  const total = list?.count ?? grants.length;
   const all = stored ? total + firstCount + secondCount : total;
   const by = { [first]: firstCount, [second]: secondCount, [stored ?? "revoked"]: stored ? total : Math.max(all - firstCount - secondCount, 0) } as Record<GrantStatus, number>;
 
@@ -146,8 +144,8 @@ export async function listBuyers({ backend, context }: Pick<Admin, "backend" | "
   return {
     buyers: grants.map((grant) => buyerRow(grant, orderOf.get(grant.order_id), accountOf.get(grant.account_id ?? ""), grant.download_limit ? filesOf(grant.product_id) : [], signedIn.has(grant.order_id), now)),
     count: total,
-    page: query.page,
-    pages: Math.max(Math.ceil(total / PAGE_SIZE), 1),
+    page,
+    pages,
     counts: { active: by.active, paused: by.suspended, revoked: by.revoked, all },
   };
 }
@@ -156,18 +154,15 @@ export async function listBuyers({ backend, context }: Pick<Admin, "backend" | "
 export async function listDownloads({ backend, context }: Pick<Admin, "backend" | "context">, query: Pick<BuyerQuery, "search" | "page">): Promise<DownloadList> {
   const searched = query.search ? await ordersNumbered(backend, query.search) : null;
   if (searched && !searched.length) return { downloads: [], count: 0, page: 1, pages: 1 };
-  const list = await backend.get<Page<any>>(appPath(context, "download-events"), {
+  const { results: events, ...list } = await listPage<any>(backend, appPath(context, "download-events"), {
     ...(searched ? { where: { order_id: { $in: searched } } } : {}),
     sort: "date_created desc",
-    limit: PAGE_SIZE,
     page: query.page,
     fields: "id,deliverable_name,order_id,date_created,place,retry",
   });
-  const events = list?.results ?? [];
   const orderIds = unique(events.map((event) => event.order_id));
   const orders = orderIds.length ? await backend.get<Page<Order>>("/orders", { where: { id: { $in: orderIds } }, limit: orderIds.length, fields: "id,number" }).catch(() => null) : null;
   const numberOf = new Map<string, string | null>((orders?.results ?? []).map((order) => [order.id, order.number ?? null]));
-  const total = list?.count ?? events.length;
   return {
     downloads: events.map((event) => ({
       id: event.id,
@@ -178,9 +173,7 @@ export async function listDownloads({ backend, context }: Pick<Admin, "backend" 
       place: event.place ?? null,
       retry: Boolean(event.retry),
     })),
-    count: total,
-    page: query.page,
-    pages: Math.max(Math.ceil(total / PAGE_SIZE), 1),
+    ...list,
   };
 }
 

@@ -211,6 +211,8 @@ describe("listBuyers", () => {
     expect(second.buyers).toHaveLength(7);
     // A purchase whose order can't be read still shows
     expect(second.buyers[0]).toMatchObject({ order_number: null, name: null, product: "Product", status: "active" });
+    // Past the last page, as when its only purchase was revoked: the last page
+    expect(await listBuyers(admin, query("page=3"))).toEqual(second);
   });
 
   // The orders' carts are the seventh, read in the same round as the orders, accounts and files
@@ -251,6 +253,7 @@ describe("listDownloads", () => {
 
     expect((await listDownloads(admin, query("search=%231001"))).downloads.map((row) => row.id)).toEqual([older.id]);
     expect(await listDownloads(admin, query("search=9999"))).toMatchObject({ downloads: [], count: 0 });
+    expect(await listDownloads(admin, query("search=%231001&page=2"))).toMatchObject({ downloads: [{ id: older.id }], page: 1 });
   });
 });
 

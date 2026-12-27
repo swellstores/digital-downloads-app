@@ -12,9 +12,9 @@ import {
 } from "../../functions/lib/s3";
 import { getSettings } from "../../functions/lib/settings";
 import type { Deliverable } from "../../functions/lib/types";
-import { escapeRegex, isId, productLite, productsById, PRODUCT_FIELDS, requireId, requireText, type Admin, type ProductLite } from "./admin";
+import { escapeRegex, isId, listPage, productLite, productsById, PRODUCT_FIELDS, requireId, requireText, type Admin, type ProductLite } from "./admin";
 import { appPath, fail } from "./swell";
-import { PAGE_SIZE, type FileList, type FileMatch, type FileRow, type ProductOption } from "./types";
+import type { FileList, FileMatch, FileRow, ProductOption } from "./types";
 
 // Files and links across the store's products ("deliverables" in the data: a child collection of products), and
 // uploads into the merchant's own bucket. Used by the Files page and by the product page's own Files field.
@@ -97,15 +97,14 @@ export async function listFiles({ backend, context }: Pick<Admin, "backend" | "c
   if (query.product) base.parent_id = query.product;
   if (query.search) base.name = { $regex: escapeRegex(query.search), $options: "i" };
   const where = { ...base, ...(query.kind === "file" ? { source: "bucket" } : query.kind === "link" ? { source: { $ne: "bucket" } } : {}) };
-  const page = query.page ?? 1;
   const count = (w: Record<string, unknown>) => backend.get<{ count: number }>(path, { where: w, limit: 1, fields: "id" }).then((r) => r?.count ?? 0);
 
   const [list, all, uploaded] = await Promise.all([
-    backend.get<{ count: number; results: Deliverable[] }>(path, { where, limit: PAGE_SIZE, page, sort: "date_updated desc" }),
+    listPage<Deliverable>(backend, path, { where, page: query.page ?? 1, sort: "date_updated desc" }),
     count(base),
     count({ ...base, source: "bucket" }),
   ]);
-  const rows = list?.results ?? [];
+  const rows = list.results;
   const [products, downloads] = await Promise.all([
     productsById(backend, rows.map((d) => d.parent_id)),
     recentDownloads(
@@ -114,12 +113,11 @@ export async function listFiles({ backend, context }: Pick<Admin, "backend" | "c
       rows.map((d) => d.id),
     ),
   ]);
-  const total = list?.count ?? rows.length;
   return {
     files: rows.map((d) => fileRow(d, products.get(d.parent_id ?? ""), downloads.get(d.id) ?? 0)),
-    count: total,
-    page,
-    pages: Math.max(Math.ceil(total / PAGE_SIZE), 1),
+    count: list.count,
+    page: list.page,
+    pages: list.pages,
     counts: { all, file: uploaded, link: all - uploaded },
   };
 }

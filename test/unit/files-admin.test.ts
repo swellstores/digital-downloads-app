@@ -38,6 +38,7 @@ describe("files admin", () => {
 
     expect((await listFiles(admin, { kind: "link" })).files.map((f) => f.name)).toEqual(["Guide"]);
     expect((await listFiles(admin, { search: "pres" })).files.map((f) => f.name)).toEqual(["Presets"]);
+    expect(await listFiles(admin, { page: 2 })).toMatchObject({ count: 2, page: 1, files: [{}, {}] });
   });
 
   it("matches file names to products by SKU, address and name, and offers to replace the same file", async () => {

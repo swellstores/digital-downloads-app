@@ -161,6 +161,7 @@ describe("keysPage", () => {
     expect((await keysPage(admin, query("search=sold-0002"))).list.keys.map((row) => row.key)).toEqual(["SOLD-0002"]);
     expect((await keysPage(admin, query("search=code-"))).list.counts).toEqual({ assigned: 1, available: 2, revoked: 0, all: 3 });
     expect((await keysPage(admin, query("search=code-&status=available"))).list.count).toBe(2);
+    expect((await keysPage(admin, query("search=code-&page=2"))).list).toMatchObject({ page: 1, keys: [{}, {}, {}] });
   });
 
   it("shows what each product with keys has sold and has left", async () => {

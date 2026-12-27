@@ -1,5 +1,6 @@
 import type { SwellBackendAPI, SwellRequestContext, StoreUser } from "@swell/apps-sdk";
 import { adminContext, backendOf, fail, functionReq } from "./swell";
+import { PAGE_SIZE } from "./types";
 
 // What every /app-api/admin route starts with: a signed-in store user (from the dashboard's pages, or from one of
 // the app's own fields on a dashboard page), the app's Backend client, and `req`, which functions/lib takes.
@@ -68,6 +69,18 @@ export async function productsById(backend: SwellBackendAPI, ids: (string | null
   const page = await backend.get<{ results: any[] }>("/products", { where: { id: { $in: unique } }, limit: unique.length, fields: PRODUCT_FIELDS });
   for (const product of page?.results ?? []) map.set(product.id, productLite(product));
   return map;
+}
+
+// One page of a list. When the page asked for is past the last one by now (its only row was revoked or removed), the
+// last one instead.
+export async function listPage<T>(backend: SwellBackendAPI, path: string, query: Record<string, unknown> & { page: number }) {
+  const read = (page: number) => backend.get<{ count?: number; results: T[] }>(path, { ...query, page, limit: PAGE_SIZE });
+  let { page } = query;
+  let list = await read(page);
+  const pages = Math.max(Math.ceil((list?.count ?? 0) / PAGE_SIZE), 1);
+  if (page > pages) list = await read((page = pages));
+  const results = list?.results ?? [];
+  return { results, count: list?.count ?? results.length, page, pages };
 }
 
 export function escapeRegex(text: string) {
