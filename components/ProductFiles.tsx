@@ -155,6 +155,7 @@ export default function ProductFiles({ context, fetch }: ComponentProps<unknown,
       focusAfter("li:has([data-keep])", "[data-add]");
       ok(`${file.kind === "file" ? "File" : "Link"} removed.`);
     } catch (e) {
+      focusAfter("li:has([data-keep])", `[data-remove="${file.id}"]`);
       failed(e);
     } finally {
       setBusy(false);
