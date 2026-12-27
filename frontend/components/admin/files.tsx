@@ -146,10 +146,8 @@ export default function Files({
                                 {file.name}
                               </button>
                               <div className="at-s muted small">
-                                <div className="cell">
-                                  <span className="ellipsis">{productName}</span>
-                                  {file.variant && <span>Only {file.variant}</span>}
-                                </div>
+                                <div className="ellipsis">{productName}</div>
+                                {file.variant && <div className="ellipsis">Only {file.variant}</div>}
                               </div>
                             </div>
                           </div>
@@ -160,9 +158,8 @@ export default function Files({
                             <Thumb src={file.product?.image} />
                             <div className="ellipsis">
                               {productName}
-                              {file.variant && <div className="at-m ellipsis muted small">Only {file.variant}</div>}
+                              {file.variant && <div className="ellipsis muted small">Only {file.variant}</div>}
                             </div>
-                            {file.variant && <span className="muted hide-m">Only {file.variant}</span>}
                           </div>
                         </td>
                         <td className="hide-m">{file.version || <span className="muted">–</span>}</td>

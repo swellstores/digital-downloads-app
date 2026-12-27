@@ -99,20 +99,15 @@ export default function Buyers({
                         </div>
                         <div className="at-m ellipsis muted small">{row.name && <Email value={row.email} />}</div>
                         <div className="at-s muted small">
-                          <div className="cell">
-                            <span className="ellipsis">{row.product}</span>
-                            {row.variant && <span>Only {row.variant}</span>}
-                          </div>
+                          <div className="ellipsis">{row.product}</div>
+                          {row.variant && <div className="ellipsis">Only {row.variant}</div>}
                         </div>
                       </td>
                       <td className="text hide-m muted">{row.name && row.email ? <Email value={row.email} /> : "–"}</td>
                       <td className="hide-s">{order(row.order_id, row.order_number)}</td>
                       <td className="name hide-s">
-                        <div className="cell">
-                          <span className="ellipsis">{row.product}</span>
-                          {row.variant && <span className="muted hide-m">Only {row.variant}</span>}
-                        </div>
-                        {row.variant && <div className="at-m ellipsis muted small">Only {row.variant}</div>}
+                        {row.product}
+                        {row.variant && <div className="ellipsis muted small">Only {row.variant}</div>}
                       </td>
                       <td>
                         <AccessBadge status={row.status} />
