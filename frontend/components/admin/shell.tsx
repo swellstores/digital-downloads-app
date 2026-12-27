@@ -60,7 +60,7 @@ export function Shell({ keysTab, children }: { keysTab: ReactNode; children: Rea
     <ToastContext.Provider value={show}>
       <ZoneContext.Provider value={zone}>
         <main className="page">
-          <h1>Digital downloads</h1>
+          <h1 tabIndex={-1}>Digital downloads</h1>
           <nav className="tabs" aria-label="Digital downloads">
             <Tab href="/" label="Overview" />
             <Tab href="/files" label="Files" />
