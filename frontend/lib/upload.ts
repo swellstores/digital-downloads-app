@@ -61,6 +61,7 @@ export async function uploadFile(call: Call, file: File, target: UploadTarget, o
       if (lastError) throw lastError;
       onProgress(Math.min((i + 1) * part_size, file.size));
     }
+    if (signal?.aborted) throw new DOMException("Upload canceled", "AbortError");
     return await call("/uploads/complete", {
       json: { ...target, key, upload_id, parts, filename: file.name, size: file.size, content_type: file.type || null },
     });
