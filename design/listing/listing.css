@@ -32,7 +32,7 @@ body {
   font-weight: 650; font-size: 22px; color: var(--ink);
   box-shadow: 0 4px 18px rgba(30, 27, 75, 0.08);
 }
-.pill svg { width: 34px; height: 34px; }
+.pill svg { width: 34px; height: 34px; border-radius: 8px; }
 .pill .x { color: #9a9cb5; font-weight: 400; }
 
 h1 {

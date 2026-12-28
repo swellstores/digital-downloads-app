@@ -316,9 +316,9 @@ cover = f"""<!doctype html><html><head><meta charset="utf-8"><style>
 body {{ width: 1200px; height: 630px; overflow: hidden; display: flex; align-items: center; gap: 70px; padding: 0 90px;
   font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
   background: linear-gradient(170deg, #ffffff 0%, #eceef4 100%); }}
-svg {{ width: 320px; height: 320px; flex: none; filter: drop-shadow(0 8px 14px rgba(30,27,75,.18)); }}
+svg {{ width: 320px; height: 320px; flex: none; border-radius: 72px; filter: drop-shadow(0 14px 26px rgba(30,27,75,.26)); }}
 h1 {{ font-size: 76px; font-weight: 800; letter-spacing: -2px; color: #1e1b4b; line-height: 1.02; }}
-.bar {{ width: 128px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #4f46e5, #f59e0b); margin: 24px 0; }}
+.bar {{ width: 128px; height: 8px; border-radius: 4px; background: #7a5cf2; margin: 24px 0; }}
 p {{ font-size: 30px; color: #52556e; line-height: 1.35; max-width: 600px; }}
 .pills {{ display: flex; gap: 14px; margin-top: 30px; }}
 .pills span {{ border: 2px solid #6366f1; color: #4338ca; border-radius: 999px; padding: 9px 20px; font-size: 22px; }}
