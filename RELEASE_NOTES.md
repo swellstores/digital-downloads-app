@@ -8,3 +8,4 @@ The app's pages have a new look that matches the new Swell dashboard.
 - **Used-up downloads.** Orders and customers show "Downloads used up" when a buyer has none left, as the Buyers page does.
 - **With a keyboard.** After you save, remove or import something, you go on from where you were, not from the top of the page.
 - **When a page can't load.** It says so and offers to try again.
+- **New icon.** The app has a new icon in the dashboard and the App Store.
